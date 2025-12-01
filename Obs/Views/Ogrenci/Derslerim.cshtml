@@ -1,0 +1,145 @@
+@{
+	ViewData["Title"] = "Derslerim";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+
+@{
+	var derslerim = ViewBag.Derslerim;
+	var toplamKredi = ViewBag.ToplamKredi as int? ?? 0;
+	var bolum = ViewBag.Bolum as string ?? "";
+	var sinif = ViewBag.Sinif as string ?? "";
+}
+
+<div class="page-header">
+	<h1>📚 Derslerim</h1>
+</div>
+
+@if (string.IsNullOrEmpty(bolum) || string.IsNullOrEmpty(sinif))
+{
+	<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
+		ℹ️ Bölüm ve sınıf bilgileriniz henüz tanımlanmamış. Bilgileriniz güncellendiğinde dersleriniz burada görüntülenecektir.
+	</div>
+}
+else
+{
+	@if (derslerim != null)
+	{
+		var derslerGrup = ViewBag.DerslerGrup as IEnumerable<dynamic>;
+		
+		<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
+			<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 15px; border-radius: 8px 8px 0 0;">
+				<div style="display: flex; justify-content: space-between; align-items: center;">
+					<h5 class="mb-0">@bolum - @sinif Derslerim</h5>
+					<div style="background-color: rgba(255, 255, 255, 0.2); padding: 8px 15px; border-radius: 20px; font-weight: bold;">
+						📊 Toplam Kredi: <strong>@toplamKredi</strong>
+					</div>
+				</div>
+			</div>
+			<div class="card-body" style="padding: 20px;">
+				@if (derslerGrup != null && derslerGrup.Any())
+				{
+					@foreach (dynamic grup in derslerGrup)
+					{
+						var donemRenk = grup.Donem == 1 ? "linear-gradient(135deg, #ff6b6b 0%, #ff8e8e 100%)" : "linear-gradient(135deg, #4ecdc4 0%, #6ee5dd 100%)";
+						
+						<div style="margin-bottom: 30px;">
+							<div style="background: @donemRenk; color: white; padding: 12px 20px; border-radius: 8px 8px 0 0; margin-bottom: 0;">
+								<h5 style="margin: 0; font-weight: 600;">
+									@if (grup.Donem == 1)
+									{
+										<span>🍂 @grup.AkademikYil - @grup.DonemAd Dönemi</span>
+									}
+									else
+									{
+										<span>🌸 @grup.AkademikYil - @grup.DonemAd Dönemi</span>
+									}
+									<span style="float: right; background-color: rgba(255, 255, 255, 0.2); padding: 4px 12px; border-radius: 15px; font-size: 0.9rem;">
+										Kredi: @grup.ToplamKredi
+									</span>
+								</h5>
+							</div>
+							<div class="table-responsive">
+								<table class="table" style="background-color: white; border-radius: 0 0 8px 8px; overflow: hidden; margin-bottom: 0;">
+									<thead style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); color: #333;">
+										<tr>
+											<th style="padding: 15px; font-weight: 600;">Ders Adı</th>
+											<th style="padding: 15px; font-weight: 600; text-align: center;">Kredi</th>
+											<th style="padding: 15px; font-weight: 600;">Öğretmen</th>
+											<th style="padding: 15px; font-weight: 600; text-align: center;">Tür</th>
+										</tr>
+									</thead>
+									<tbody>
+										@foreach (dynamic ders in grup.Dersler)
+										{
+											<tr style="border-bottom: 1px solid #ffccf2;">
+												<td style="padding: 15px; vertical-align: middle;">
+													<strong style="color: #333; font-size: 1rem;">@ders.DersAdi</strong>
+												</td>
+												<td style="padding: 15px; text-align: center; vertical-align: middle;">
+													<span style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 6px 12px; border-radius: 15px; font-weight: bold; font-size: 0.9rem;">
+														@ders.Kredi
+													</span>
+												</td>
+												<td style="padding: 15px; vertical-align: middle;">
+													<span style="color: #555; font-size: 0.9rem;">👨‍🏫 @ders.OgretmenEmail</span>
+												</td>
+												<td style="padding: 15px; text-align: center; vertical-align: middle;">
+													@if (ders.IsSecmeli)
+													{
+														<span style="background-color: #66ff99; color: #333; padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: 500;">
+															Seçmeli
+														</span>
+													}
+													else
+													{
+														<span style="background-color: #ffcc99; color: #333; padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: 500;">
+															Zorunlu
+														</span>
+													}
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						</div>
+					}
+					
+					<div style="background-color: #fff5fc; padding: 15px; border-radius: 8px; margin-top: 20px; text-align: center;">
+						<span style="font-weight: bold; font-size: 1.1rem; color: #333;">
+							📊 Genel Toplam Kredi: 
+						</span>
+						<span style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 8px 16px; border-radius: 20px; font-weight: bold; font-size: 1.1rem; margin-left: 10px;">
+							@toplamKredi
+						</span>
+					</div>
+				}
+				else
+				{
+					<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff;">
+						📚 Henüz ders kaydınız bulunmamaktadır.
+					</div>
+				}
+			</div>
+		</div>
+	}
+	else
+	{
+		<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
+			📚 Henüz ders kaydınız bulunmamaktadır. Ders seçimi yapmak için "Ders Alma" sayfasını kullanabilirsiniz.
+		</div>
+		
+		<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+			<div class="card-body">
+				<div style="text-align: center; padding: 40px; color: #999;">
+					<div style="font-size: 4rem; margin-bottom: 20px;">📚</div>
+					<p>Henüz ders kaydınız bulunmamaktadır.</p>
+					<p style="font-size: 0.9rem; margin-top: 10px;">Bölüm: <strong>@bolum</strong> | Sınıf: <strong>@sinif</strong></p>
+					<a asp-action="DersAlma" asp-controller="Ogrenci" class="btn btn-primary" style="margin-top: 20px; background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); border: none; padding: 10px 30px; border-radius: 25px;">
+						📝 Ders Seçimi Yap
+					</a>
+				</div>
+			</div>
+		</div>
+	}
+}

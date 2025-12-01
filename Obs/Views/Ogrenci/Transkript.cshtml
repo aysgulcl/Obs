@@ -1,0 +1,173 @@
+@{
+	ViewData["Title"] = "Transkript";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+@using Obs.Models
+
+<div class="page-header">
+	<h1>🧾 Transkript</h1>
+</div>
+
+<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
+	Bu sayfada akademik transkriptinizi ve dönem bazında AGNO bilgilerinizi görüntüleyebilirsiniz.
+</div>
+
+@if (ViewBag.GenelAGNO != null)
+{
+	var genelAGNO = (double)ViewBag.GenelAGNO;
+	var agnoColor = genelAGNO >= 2.50 ? "#66ff99" : (genelAGNO >= 2.00 ? "#ffcc99" : "#ff6666");
+	
+	<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
+		<div class="card-body">
+			<h5 class="card-title">📊 Genel AGNO (Ağırlıklı Genel Not Ortalaması)</h5>
+			<div style="text-align: center; padding: 20px;">
+				<div style="font-size: 2.5rem; font-weight: bold; color: @agnoColor; margin-bottom: 10px;">
+					@genelAGNO.ToString("F2")
+				</div>
+				@if (genelAGNO >= 2.50)
+				{
+					<span class="badge bg-success">Başarılı</span>
+				}
+				else if (genelAGNO >= 2.00)
+				{
+					<span class="badge bg-warning">Orta</span>
+				}
+				else
+				{
+					<span class="badge bg-danger">Düşük</span>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+@if (ViewBag.DonemAGNOLari != null && ((Dictionary<(int AkademikYil, int Donem), double>)ViewBag.DonemAGNOLari).Any())
+{
+	var donemAGNOLari = (Dictionary<(int AkademikYil, int Donem), double>)ViewBag.DonemAGNOLari;
+	
+	<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
+		<div class="card-body">
+			<h5 class="card-title">📅 Dönem Bazında AGNO</h5>
+			<div class="table-responsive">
+				<table class="table table-hover">
+					<thead>
+						<tr>
+							<th>Akademik Yıl</th>
+							<th>Dönem</th>
+							<th>AGNO</th>
+							<th>Durum</th>
+						</tr>
+					</thead>
+					<tbody>
+						@foreach (var donem in donemAGNOLari.OrderByDescending(d => d.Key.AkademikYil).ThenByDescending(d => d.Key.Donem))
+						{
+							var donemAGNO = donem.Value;
+							var donemColor = donemAGNO >= 2.50 ? "#66ff99" : (donemAGNO >= 2.00 ? "#ffcc99" : "#ff6666");
+							var donemAdi = donem.Key.Donem == 1 ? "Güz" : "Bahar";
+							var durum = donemAGNO >= 2.50 ? "Başarılı" : (donemAGNO >= 2.00 ? "Orta" : "Düşük");
+							var durumBadge = donemAGNO >= 2.50 ? "bg-success" : (donemAGNO >= 2.00 ? "bg-warning" : "bg-danger");
+							
+							<tr>
+								<td><strong>@donem.Key.AkademikYil</strong></td>
+								<td>@donemAdi</td>
+								<td>
+									<span style="font-weight: bold; color: @donemColor; font-size: 1.1rem;">
+										@donemAGNO.ToString("F2")
+									</span>
+								</td>
+								<td>
+									<span class="badge @durumBadge">@durum</span>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+}
+
+@if (ViewBag.DonemGruplari != null && ((List<IGrouping<dynamic, OgrenciDersKaydi>>)ViewBag.DonemGruplari).Any())
+{
+	var donemGruplari = (List<IGrouping<dynamic, OgrenciDersKaydi>>)ViewBag.DonemGruplari;
+	var dersMap = (Dictionary<int, DersProgrami>)ViewBag.DersMap;
+	
+	@foreach (var donemGrup in donemGruplari)
+	{
+		var akademikYil = donemGrup.Key.AkademikYil;
+		var donem = donemGrup.Key.Donem;
+		var donemAdi = donem == 1 ? "Güz" : "Bahar";
+		var donemKayitlari = donemGrup.ToList();
+		
+		// Bu dönem için AGNO hesapla
+		var donemAGNO = ViewBag.DonemAGNOLari != null && ((Dictionary<(int AkademikYil, int Donem), double>)ViewBag.DonemAGNOLari).ContainsKey((akademikYil, donem))
+			? ((Dictionary<(int AkademikYil, int Donem), double>)ViewBag.DonemAGNOLari)[(akademikYil, donem)]
+			: 0.0;
+		var donemColor = donemAGNO >= 2.50 ? "#66ff99" : (donemAGNO >= 2.00 ? "#ffcc99" : "#ff6666");
+		
+		<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
+			<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white;">
+				<h5 class="mb-0">
+					@akademikYil - @donemAdi Dönemi
+					<span style="float: right; font-size: 1.2rem;">
+						AGNO: <span style="color: @donemColor; font-weight: bold;">@donemAGNO.ToString("F2")</span>
+					</span>
+				</h5>
+			</div>
+			<div class="card-body">
+				<div class="table-responsive">
+					<table class="table table-hover">
+						<thead>
+							<tr>
+								<th>Ders Adı</th>
+								<th>Kredi</th>
+								<th>Vize</th>
+								<th>Final</th>
+								<th>Ham Not</th>
+								<th>Harf Notu</th>
+							</tr>
+						</thead>
+						<tbody>
+							@foreach (var kayit in donemKayitlari.OrderBy(k => dersMap.ContainsKey(k.DersProgramiId) ? dersMap[k.DersProgramiId].DersAdi : ""))
+							{
+								if (dersMap.ContainsKey(kayit.DersProgramiId))
+								{
+									var ders = dersMap[kayit.DersProgramiId];
+									var harfNotuColor = kayit.HarfNotu == "FF" ? "#ff6666" : (kayit.HarfNotu == "AA" || kayit.HarfNotu == "BA" ? "#66ff99" : "#ffcc99");
+									
+									<tr>
+										<td><strong>@ders.DersAdi</strong></td>
+										<td>@kayit.Kredi</td>
+										<td>@(kayit.VizeNot?.ToString() ?? "-")</td>
+										<td>@(kayit.FinalNot?.ToString() ?? "-")</td>
+										<td>@(kayit.HamNot?.ToString() ?? "-")</td>
+										<td>
+											<span style="font-weight: bold; color: @harfNotuColor;">
+												@(kayit.HarfNotu ?? "-")
+											</span>
+										</td>
+									</tr>
+								}
+							}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	}
+}
+else
+{
+	<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+		<div class="card-body">
+			<h5 class="card-title">Akademik Transkript</h5>
+			<p class="text-muted">Transkript bilgileriniz henüz hazır değildir.</p>
+			
+			<div style="text-align: center; padding: 40px; color: #999;">
+				<div style="font-size: 4rem; margin-bottom: 20px;">🧾</div>
+				<p>Henüz transkript bilginiz bulunmamaktadır.</p>
+			</div>
+		</div>
+	</div>
+}
+

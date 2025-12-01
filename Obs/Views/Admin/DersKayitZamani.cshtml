@@ -1,0 +1,285 @@
+@{
+	ViewData["Title"] = "Ders Kayıt Zamanı Yönetimi";
+	Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+			min-height: 100vh;
+		}
+
+		.admin-container {
+			max-width: 1200px;
+			margin: 0 auto;
+		}
+
+		.page-header {
+			background-color: #ffffff;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+		}
+
+		.page-header h1 {
+			color: #333;
+			margin: 0;
+			font-size: 2rem;
+		}
+
+		.card {
+			border: none;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			overflow: hidden;
+		}
+
+		.card-header {
+			background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%);
+			color: white;
+			padding: 20px;
+			border: none;
+			font-weight: bold;
+		}
+
+		.card-body {
+			background-color: #ffffff;
+			padding: 30px;
+		}
+
+		.table {
+			background-color: #ffffff;
+			border-radius: 8px;
+			overflow: hidden;
+		}
+
+		.table thead {
+			background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%);
+			color: #333;
+		}
+
+		.table thead th {
+			border: none;
+			padding: 15px;
+			font-weight: 600;
+		}
+
+		.table tbody tr {
+			border-bottom: 1px solid #ffccf2;
+		}
+
+		.table tbody tr:hover {
+			background-color: #fff5fc;
+		}
+
+		.btn {
+			border-radius: 5px;
+			padding: 8px 16px;
+			font-weight: 500;
+			border: none;
+		}
+
+		.btn-success {
+			background-color: #66ff99;
+			color: #333;
+		}
+
+		.btn-danger {
+			background-color: #ff3366;
+			color: white;
+		}
+
+		.btn-primary {
+			background-color: #ff66b2;
+			color: white;
+		}
+
+		.badge {
+			padding: 6px 12px;
+			border-radius: 15px;
+			font-size: 0.85rem;
+		}
+
+		.badge.bg-success {
+			background-color: #66ff99 !important;
+			color: #333;
+		}
+
+		.badge.bg-secondary {
+			background-color: #999 !important;
+		}
+
+		.alert {
+			border-radius: 8px;
+			border: none;
+			padding: 15px 20px;
+			margin-bottom: 20px;
+		}
+
+		.logout-btn {
+			position: absolute;
+			top: 20px;
+			right: 20px;
+			background-color: #ff3366;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+		}
+	</style>
+</head>
+<body>
+	<div class="admin-container">
+		<!-- Logout Butonu -->
+		<form asp-controller="Account" asp-action="Logout" method="post" style="position: absolute; top: 20px; right: 20px;">
+			@Html.AntiForgeryToken()
+			<button type="submit" class="logout-btn">Çıkış Yap</button>
+		</form>
+
+		<!-- Başlık -->
+		<div class="page-header">
+			<h1>📅 Ders Kayıt Zamanı Yönetimi</h1>
+			<a asp-action="Index" asp-controller="Admin" class="btn btn-primary" style="margin-top: 15px;">← Ana Sayfaya Dön</a>
+		</div>
+
+		<!-- Alert Mesajları -->
+		@if (TempData["Success"] != null)
+		{
+			<div class="alert alert-success">
+				@TempData["Success"]
+			</div>
+		}
+
+		@if (TempData["Error"] != null)
+		{
+			<div class="alert alert-danger">
+				@TempData["Error"]
+			</div>
+		}
+
+		<!-- Yeni Kayıt Zamanı Ekleme Formu -->
+		<div class="card">
+			<div class="card-header">
+				<h5 class="mb-0">Yeni Ders Kayıt Zamanı Ekle</h5>
+			</div>
+			<div class="card-body">
+				<form asp-action="DersKayitZamaniEkle" method="post">
+					@Html.AntiForgeryToken()
+					<div class="row">
+						<div class="col-md-3 mb-3">
+							<label class="form-label">Akademik Yıl</label>
+							<input type="number" name="akademikYil" class="form-control" value="@DateTime.Now.Year" required />
+						</div>
+						<div class="col-md-3 mb-3">
+							<label class="form-label">Dönem</label>
+							<select name="donem" class="form-select" required>
+								<option value="1">Güz (1)</option>
+								<option value="2">Bahar (2)</option>
+							</select>
+						</div>
+						<div class="col-md-3 mb-3">
+							<label class="form-label">Başlangıç Tarihi</label>
+							<input type="datetime-local" name="baslangicTarihi" class="form-control" required />
+						</div>
+						<div class="col-md-3 mb-3">
+							<label class="form-label">Bitiş Tarihi</label>
+							<input type="datetime-local" name="bitisTarihi" class="form-control" required />
+						</div>
+					</div>
+					<button type="submit" class="btn btn-primary">Kayıt Zamanı Ekle</button>
+				</form>
+			</div>
+		</div>
+
+		<!-- Mevcut Kayıt Zamanları -->
+		<div class="card">
+			<div class="card-header">
+				<h5 class="mb-0">Mevcut Ders Kayıt Zamanları</h5>
+			</div>
+			<div class="card-body">
+				@if (ViewBag.DersKayitZamanlari != null && ((List<Obs.Models.DersKayitZamani>)ViewBag.DersKayitZamanlari).Any())
+				{
+					<div class="table-responsive">
+						<table class="table">
+							<thead>
+								<tr>
+									<th>Akademik Yıl</th>
+									<th>Dönem</th>
+									<th>Başlangıç Tarihi</th>
+									<th>Bitiş Tarihi</th>
+									<th>Durum</th>
+									<th>İşlemler</th>
+								</tr>
+							</thead>
+							<tbody>
+								@foreach (var kz in (List<Obs.Models.DersKayitZamani>)ViewBag.DersKayitZamanlari)
+								{
+									<tr>
+										<td>@kz.AkademikYil</td>
+										<td>@(kz.Donem == 1 ? "Güz" : "Bahar")</td>
+										<td>@kz.BaslangicTarihi.ToString("dd.MM.yyyy HH:mm")</td>
+										<td>@kz.BitisTarihi.ToString("dd.MM.yyyy HH:mm")</td>
+										<td>
+											@if (kz.Aktif)
+											{
+												<span class="badge bg-success">Aktif</span>
+											}
+											else
+											{
+												<span class="badge bg-secondary">Pasif</span>
+											}
+										</td>
+										<td>
+											@if (!kz.Aktif)
+											{
+												<form asp-action="DersKayitZamaniAktiflestir" method="post" style="display: inline;">
+													@Html.AntiForgeryToken()
+													<input type="hidden" name="id" value="@kz.Id" />
+													<button type="submit" class="btn btn-success btn-sm">Aktif Et</button>
+												</form>
+											}
+											else
+											{
+												<form asp-action="DersKayitZamaniPasiflestir" method="post" style="display: inline;">
+													@Html.AntiForgeryToken()
+													<input type="hidden" name="id" value="@kz.Id" />
+													<button type="submit" class="btn btn-secondary btn-sm">Pasif Et</button>
+												</form>
+											}
+											<form asp-action="DersKayitZamaniSil" method="post" style="display: inline;" onsubmit="return confirm('Bu kayıt zamanını silmek istediğinizden emin misiniz?');">
+												@Html.AntiForgeryToken()
+												<input type="hidden" name="id" value="@kz.Id" />
+												<button type="submit" class="btn btn-danger btn-sm">Sil</button>
+											</form>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+				else
+				{
+					<p class="text-muted">Henüz ders kayıt zamanı tanımlanmamıştır.</p>
+				}
+			</div>
+		</div>
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+

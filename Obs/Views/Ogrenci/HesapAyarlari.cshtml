@@ -1,0 +1,35 @@
+@{
+	ViewData["Title"] = "Hesap Ayarları";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+
+<div class="page-header">
+	<h1>⚙️ Hesap Ayarları</h1>
+</div>
+
+<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
+	Bu sayfada hesap ayarlarınızı yönetebilirsiniz.
+</div>
+
+<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+	<div class="card-body">
+		<h5 class="card-title">Hesap Bilgileri</h5>
+		
+		<div style="padding: 20px 0;">
+			<div style="margin-bottom: 20px;">
+				<label style="font-weight: bold; color: #666; display: block; margin-bottom: 5px;">E-posta Adresi</label>
+				<p style="margin: 0; padding: 10px; background-color: #f5f5f5; border-radius: 5px;">@ViewBag.UserEmail</p>
+			</div>
+			
+			<div style="margin-bottom: 20px;">
+				<label style="font-weight: bold; color: #666; display: block; margin-bottom: 5px;">Rol</label>
+				<p style="margin: 0; padding: 10px; background-color: #f5f5f5; border-radius: 5px;">Öğrenci</p>
+			</div>
+		</div>
+		
+		<div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee;">
+			<p class="text-muted">Şifre değiştirme ve diğer hesap ayarları yakında eklenecektir.</p>
+		</div>
+	</div>
+</div>
+

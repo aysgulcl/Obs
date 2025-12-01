@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>@ViewData["Title"] - Öğretmen Paneli</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		* {
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+		}
+
+		body {
+			background-color: #ffe0f2;
+			font-family: 'Arial', sans-serif;
+			min-height: 100vh;
+		}
+
+		.main-container {
+			display: flex;
+			min-height: 100vh;
+		}
+
+		.sidebar {
+			width: 260px;
+			background: linear-gradient(180deg, #ff5fa2 0%, #ff8bc5 100%);
+			color: white;
+			padding: 20px 0;
+			box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+			position: fixed;
+			height: 100vh;
+			overflow-y: auto;
+		}
+
+		.sidebar-header {
+			padding: 20px;
+			text-align: center;
+			border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+			margin-bottom: 20px;
+		}
+
+		.sidebar-header h3 {
+			color: white;
+			font-size: 1.4rem;
+			font-weight: bold;
+			margin: 0;
+		}
+
+		.sidebar-menu {
+			list-style: none;
+			padding: 0;
+		}
+
+		.sidebar-menu li {
+			margin: 6px 0;
+		}
+
+		.sidebar-menu a {
+			display: flex;
+			align-items: center;
+			padding: 14px 20px;
+			color: white;
+			text-decoration: none;
+			transition: all 0.3s ease;
+			border-left: 4px solid transparent;
+		}
+
+		.sidebar-menu a:hover,
+		.sidebar-menu a.active {
+			background-color: rgba(255, 255, 255, 0.2);
+			border-left-color: white;
+			transform: translateX(4px);
+		}
+
+		.sidebar-menu a span {
+			margin-right: 10px;
+			font-size: 1.1rem;
+			width: 24px;
+			text-align: center;
+		}
+
+		.main-content {
+			margin-left: 260px;
+			flex: 1;
+			padding: 30px;
+			width: calc(100% - 260px);
+		}
+
+		.content-card {
+			background-color: #ffffff;
+			border-radius: 12px;
+			padding: 30px;
+			box-shadow: 0 10px 25px rgba(255, 105, 180, 0.15);
+			min-height: calc(100vh - 60px);
+		}
+
+		.page-header {
+			margin-bottom: 30px;
+			padding-bottom: 15px;
+			border-bottom: 2px solid #ffc4e1;
+		}
+
+		.page-header h1,
+		.page-header h2 {
+			color: #333;
+			margin: 0;
+		}
+
+		.btn-pink {
+			background-color: #ff5fa2;
+			color: white;
+			border: none;
+			padding: 10px 20px;
+			border-radius: 6px;
+			cursor: pointer;
+			transition: background-color 0.3s ease;
+		}
+
+		.btn-pink:hover {
+			background-color: #ff2f88;
+			color: white;
+		}
+
+		@@media (max-width: 768px) {
+			.sidebar {
+				width: 100%;
+				height: auto;
+				position: relative;
+			}
+
+			.main-content {
+				margin-left: 0;
+				width: 100%;
+				padding: 15px;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="main-container">
+		<div class="sidebar">
+			<div class="sidebar-header">
+				<h3>👩‍🏫 Öğretmen Paneli</h3>
+			</div>
+			<ul class="sidebar-menu">
+				<li>
+					<a asp-action="Index" asp-controller="Ogretmen" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")">
+						<span>📚</span> Derslerim
+					</a>
+				</li>
+				<li>
+					<a asp-action="Index" asp-controller="Home">
+						<span>🏠</span> Ana Sayfa
+					</a>
+				</li>
+				<li>
+					<a href="#" onclick="document.getElementById('logout-form').submit(); return false;">
+						<span>🚪</span> Çıkış
+					</a>
+					<form id="logout-form" asp-controller="Account" asp-action="Logout" method="post" style="display: none;">
+						@Html.AntiForgeryToken()
+					</form>
+				</li>
+			</ul>
+		</div>
+
+		<div class="main-content">
+			<div class="content-card">
+				@RenderBody()
+			</div>
+		</div>
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+	@RenderSection("Scripts", required: false)
+</body>
+</html>
+

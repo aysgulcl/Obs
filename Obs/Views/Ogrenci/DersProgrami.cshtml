@@ -1,0 +1,95 @@
+@{
+	ViewData["Title"] = "Ders Programı";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+@using Obs.Models
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<ApplicationUser> UserManager
+
+@{
+	var dersProgramlari = ViewBag.DersProgramlari as List<DersProgrami> ?? new List<DersProgrami>();
+	var ogretmenDict = ViewBag.OgretmenDict as Dictionary<string, string> ?? new Dictionary<string, string>();
+	var bolum = ViewBag.Bolum as string ?? "";
+	var sinif = ViewBag.Sinif as string ?? "";
+	var gunler = new[] { "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma" };
+	var saatler = new[] { "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00" };
+}
+
+<div class="page-header">
+	<h1>📅 Ders Programı</h1>
+</div>
+
+@if (string.IsNullOrEmpty(bolum) || string.IsNullOrEmpty(sinif))
+{
+	<div class="alert alert-warning" style="background-color: #fff3cd; color: #856404; padding: 15px; border-radius: 8px; border-left: 4px solid #ffc107; margin-bottom: 20px;">
+		⚠️ Lütfen bölüm ve sınıf bilgilerinizi tamamlayın. Admin panelinden hesap ayarlarınızı güncelleyebilirsiniz.
+	</div>
+}
+else
+{
+	@if (dersProgramlari.Count > 0)
+	{
+		<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
+			<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 15px; border-radius: 8px 8px 0 0;">
+				<h5 class="mb-0">@bolum - @sinif Haftalık Ders Programı</h5>
+			</div>
+			<div class="card-body" style="padding: 20px;">
+				<div class="table-responsive">
+					<table class="table" style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; font-size: 0.85rem;">
+						<thead>
+							<tr>
+								<th style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 12px; text-align: center; border: 1px solid #ffccf2; width: 80px; font-size: 0.8rem;">Saat</th>
+								@foreach (var gun in gunler)
+								{
+									<th style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 12px; text-align: center; border: 1px solid #ffccf2; min-width: 180px; font-size: 0.8rem;">@gun</th>
+								}
+							</tr>
+						</thead>
+						<tbody>
+							@foreach (var saat in saatler)
+							{
+								<tr>
+									<td style="background-color: #fff5fc; padding: 10px; text-align: center; font-weight: bold; border: 1px solid #ffccf2; font-size: 0.8rem;">@saat</td>
+									@foreach (var gun in gunler)
+									{
+										var ders = dersProgramlari.FirstOrDefault(d => d.Gun == gun && d.Saat == saat);
+										if (ders != null)
+										{
+											var ogretmenEmail = ogretmenDict.ContainsKey(ders.OgretmenId) ? ogretmenDict[ders.OgretmenId] : "Bilinmiyor";
+											<td style="padding: 8px; border: 1px solid #ffccf2; background-color: #ffffff; vertical-align: top; font-size: 0.8rem;">
+												<div style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); padding: 10px; border-radius: 5px;">
+													<div style="font-weight: bold; color: #333; margin-bottom: 5px; font-size: 0.85rem;">@ders.DersAdi</div>
+													<div style="font-size: 0.75rem; color: #666;">@ogretmenEmail</div>
+												</div>
+											</td>
+										}
+										else
+										{
+											<td style="padding: 10px; border: 1px solid #ffccf2; background-color: #fffafc; text-align: center; color: #999; font-size: 0.8rem;">-</td>
+										}
+									}
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	}
+	else
+	{
+		<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
+			📅 Ders programınız henüz oluşturulmamıştır. Lütfen admin ile iletişime geçin.
+		</div>
+		
+		<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+			<div class="card-body">
+				<div style="text-align: center; padding: 40px; color: #999;">
+					<div style="font-size: 4rem; margin-bottom: 20px;">📅</div>
+					<p>Henüz ders programınız bulunmamaktadır.</p>
+					<p style="font-size: 0.9rem; margin-top: 10px;">Bölüm: <strong>@bolum</strong> | Sınıf: <strong>@sinif</strong></p>
+				</div>
+			</div>
+		</div>
+	}
+}

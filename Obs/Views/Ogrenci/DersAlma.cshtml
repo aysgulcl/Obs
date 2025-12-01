@@ -1,0 +1,551 @@
+@using System.Linq
+@model Obs.Models.DersKayitViewModel
+@{
+	ViewData["Title"] = "Ders Alma";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+	var donemEtiketi = Model.Donem == 1 ? "Güz Dönemi" : "Bahar Dönemi";
+	var zorunluKredi = Model.ZorunluDersler.Sum(d => d.Kredi);
+	var seciliElectiveIds = Model.SeciliDersIds.ToHashSet();
+	var ogretmenler = ViewBag.Ogretmenler as Dictionary<string, string> ?? new Dictionary<string, string>();
+}
+
+<div class="page-header">
+	<h1>📝 Ders Alma</h1>
+	<p>@Model.Bolum - @Model.Sinif | @Model.AkademikYil @donemEtiketi</p>
+	
+	@if (ViewBag.KayitZamaniUyari != null)
+	{
+		<div class="alert alert-warning" style="margin-top: 15px; margin-bottom: 20px;">
+			<strong>⚠️ Uyarı:</strong> @ViewBag.KayitZamaniUyari
+		</div>
+	}
+	
+	@if (ViewBag.AGNO != null)
+	{
+		var agno = (double)ViewBag.AGNO;
+		var agnoColor = agno >= 2.50 ? "#66ff99" : (agno >= 2.00 ? "#ffcc99" : "#ff6666");
+		<p style="margin-top: 10px;">
+			<strong>AGNO (Ağırlıklı Genel Not Ortalaması):</strong> 
+			<span style="font-size: 1.2rem; color: @agnoColor; font-weight: bold;">@agno.ToString("F2")</span>
+			@if (agno >= 2.50)
+			{
+				<span class="badge bg-success ms-2">Üstten Ders Alabilir (Max 45 Kredi)</span>
+			}
+			else if (agno >= 2.00)
+			{
+				<span class="badge bg-warning ms-2">Max 40 Kredi</span>
+			}
+			else
+			{
+				<span class="badge bg-danger ms-2">Max 40 Kredi - Üstten Ders Alamaz</span>
+			}
+		</p>
+	}
+</div>
+
+@if (ViewBag.ErrorMessage != null)
+{
+	<div class="alert alert-warning" style="background-color: #fff3cd; border-color: #ffc107; color: #856404;">
+		<strong>⚠️ Bilgi:</strong> @ViewBag.ErrorMessage
+		<br />
+		<a asp-action="HesapAyarlari" asp-controller="Ogrenci" class="btn btn-sm btn-primary mt-2">Hesap Ayarlarına Git</a>
+	</div>
+}
+
+@if (ViewBag.SuccessMessage != null)
+{
+	<div class="alert alert-success">@ViewBag.SuccessMessage</div>
+}
+
+@if (TempData["Error"] != null)
+{
+	<div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+@if (TempData["Success"] != null)
+{
+	<div class="alert alert-success">@TempData["Success"]</div>
+}
+
+@if (ViewBag.DonemTekrarGerekli != null && (bool)ViewBag.DonemTekrarGerekli)
+{
+	<div class="alert alert-danger">
+		<strong>⚠️ Dönem Tekrarı Gerekli:</strong> Son iki dönem üst üste AGNO'nuz 2.0'ın altında kaldığı için dönem tekrarı yapmanız gerekmektedir.
+	</div>
+}
+
+@if (ViewBag.GecmisDersler != null)
+{
+	<div class="card mb-4">
+		<div class="card-header" style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); color: #333;">
+			<h5 class="mb-0">📚 Geçmiş Dersler ve Notlar</h5>
+		</div>
+		<div class="card-body">
+			<div class="table-responsive">
+				<table class="table table-striped">
+					<thead>
+						<tr>
+							<th>Ders Adı</th>
+							<th>Dönem</th>
+							<th>Harf Notu</th>
+							<th>Kredi</th>
+							<th>Tür</th>
+						</tr>
+					</thead>
+					<tbody>
+						@foreach (dynamic ders in ViewBag.GecmisDersler)
+						{
+							<tr>
+								<td>@ders.DersAdi</td>
+								<td>@ders.AkademikYil - @ders.Donem</td>
+								<td>
+									@if (ders.HarfNotu == "FF")
+									{
+										<span class="badge bg-danger">@ders.HarfNotu</span>
+									}
+									else
+									{
+										<span class="badge bg-success">@ders.HarfNotu</span>
+									}
+								</td>
+								<td>@ders.Kredi</td>
+								<td>
+									@if (ders.IsAlttan)
+									{
+										<span class="badge bg-warning">Alttan</span>
+									}
+									else if (ders.IsUstten)
+									{
+										<span class="badge bg-info">Üstten</span>
+									}
+									else
+									{
+										<span class="badge bg-secondary">Normal</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+}
+
+@if (ViewBag.AlttanDersler != null)
+{
+	<div class="card mb-4">
+		<div class="card-header" style="background: linear-gradient(135deg, #ff6666 0%, #ff9999 100%); color: white;">
+			<h5 class="mb-0">⚠️ Alttan Dersler (FF Olan Dersler - Önce Bunları Almalısınız)</h5>
+		</div>
+		<div class="card-body">
+			<div class="alert alert-warning">
+				<strong>Uyarı:</strong> Alttan dersleriniz bulunmaktadır. Yeni dönem derslerini almadan önce alttan derslerinizi seçmelisiniz.
+			</div>
+			<div class="table-responsive">
+				<table class="table table-striped">
+					<thead>
+						<tr>
+							<th>Seç</th>
+							<th>Ders Adı</th>
+							<th>Dönem</th>
+							<th>Kredi</th>
+						</tr>
+					</thead>
+					<tbody>
+						@foreach (dynamic item in ViewBag.AlttanDersler)
+						{
+							<tr>
+								<td>
+									<input type="checkbox" name="selectedAlttanDersIds" value="@item.Ders.Id" class="form-check-input alttan-checkbox" data-kredi="@item.Ders.Kredi" />
+								</td>
+								<td>@item.Ders.DersAdi</td>
+								<td>@item.Kayit.AkademikYil - @(item.Kayit.Donem == 1 ? "Güz" : "Bahar")</td>
+								<td>@item.Ders.Kredi</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+}
+
+@if (ViewBag.ErrorMessage != null || string.IsNullOrWhiteSpace(Model.Bolum) || string.IsNullOrWhiteSpace(Model.Sinif))
+{
+	<div class="alert alert-warning" style="background-color: #fff3cd; border-color: #ffc107; color: #856404; padding: 20px; border-radius: 8px;">
+		<strong>⚠️ Bilgi:</strong> Ders alma işlemi için bölüm ve sınıf bilgilerinizin tanımlı olması gerekir.
+		<br />
+		<a asp-action="HesapAyarlari" asp-controller="Ogrenci" class="btn btn-sm btn-primary mt-2">Hesap Ayarlarına Git</a>
+	</div>
+}
+else if (!Model.ZorunluDersler.Any() && !Model.SecmeliDersler.Any())
+{
+	<div class="alert alert-warning">
+		Seçtiğiniz dönem için ders tanımlanmamış. Lütfen daha sonra tekrar deneyin.
+	</div>
+}
+else
+{
+	<div class="card mb-4">
+		<div class="card-body d-flex flex-wrap gap-4">
+			<div>
+				<strong>Toplam Gereken Kredi:</strong> <span id="required-credit">@Model.ToplamGerekenKredi</span>
+			</div>
+			<div>
+				<strong>Seçilmiş Kredi:</strong> <span id="selected-credit">@Model.MevcutToplamKredi</span>
+			</div>
+			@if (Model.SecmeliZorunluAdet > 0)
+			{
+				<div>
+					<strong>Seçilmesi Gereken Seçmeli:</strong> <span id="required-electives">@Model.SecmeliZorunluAdet</span>
+				</div>
+				<div>
+					<strong>Seçilen Seçmeli:</strong> <span id="selected-electives">@Model.SecmeliDersler.Count(d => seciliElectiveIds.Contains(d.Id))</span>
+				</div>
+			}
+		</div>
+	</div>
+
+	<form asp-action="DersAlmaSubmit" method="post" id="dersAlmaForm">
+		@Html.AntiForgeryToken()
+		<input type="hidden" name="donem" value="@Model.Donem" />
+		<input type="hidden" name="akademikYil" value="@Model.AkademikYil" />
+
+		<div class="card mb-4">
+			<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: #fff;">
+				Zorunlu Dersler (Seçmeniz Gereken Dersler)
+			</div>
+			<div class="card-body">
+				@if (Model.ZorunluDersler.Any())
+				{
+					<div class="alert alert-info mb-3">
+						<strong>Bilgi:</strong> Aşağıdaki zorunlu derslerin tamamını seçmelisiniz.
+					</div>
+					<table class="table table-striped">
+						<thead>
+							<tr>
+								<th>Seç</th>
+								<th>Ders</th>
+								<th>Öğretmen</th>
+								<th>Kredi</th>
+							</tr>
+						</thead>
+						<tbody>
+						@foreach (var ders in Model.ZorunluDersler)
+						{
+							<tr>
+								<td>
+									<div class="form-check">
+										<input class="form-check-input zorunlu-checkbox" 
+											   type="checkbox" 
+											   name="selectedDersIds" 
+											   value="@ders.Id"
+											   data-kredi="@ders.Kredi"
+											   data-ders="@ders.DersAdi" />
+										<label class="form-check-label">@ders.DersAdi</label>
+									</div>
+								</td>
+								<td>@ders.DersAdi</td>
+								<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
+								<td>@ders.Kredi</td>
+							</tr>
+						}
+						</tbody>
+					</table>
+				}
+				else
+				{
+					<p class="text-muted">Bu dönem için zorunlu ders bulunmuyor.</p>
+				}
+			</div>
+		</div>
+
+		<div class="card mb-4">
+			<div class="card-header" style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); color: #333;">
+				Seçmeli Dersler
+			</div>
+			<div class="card-body">
+				@if (Model.SecmeliDersler.Any())
+				{
+					<table class="table table-hover">
+						<thead>
+							<tr>
+								<th>Seç</th>
+								<th>Ders</th>
+								<th>Öğretmen</th>
+								<th>Kredi</th>
+								<th>Kontenjan</th>
+								<th>Mevcut Kayıt</th>
+							</tr>
+						</thead>
+						<tbody>
+							@foreach (var ders in Model.SecmeliDersler)
+							{
+								var checkedAttr = seciliElectiveIds.Contains(ders.Id) ? "checked" : "";
+								var kayitSayilari = ViewBag.SecmeliKayitSayilari as Dictionary<int, int> ?? new Dictionary<int, int>();
+								var mevcutKayit = kayitSayilari.ContainsKey(ders.Id) ? kayitSayilari[ders.Id] : 0;
+								var kontenjanDolu = mevcutKayit >= ders.Kontenjan;
+								var disabledAttr = kontenjanDolu ? "disabled" : "";
+								var rowClass = kontenjanDolu ? "table-secondary" : "";
+								
+								<tr class="@rowClass">
+									<td>
+										<input type="checkbox"
+											   class="form-check-input elective-checkbox"
+											   name="selectedDersIds"
+											   value="@ders.Id"
+											   data-kredi="@ders.Kredi"
+											   data-ders="@ders.DersAdi"
+											   @checkedAttr
+											   @disabledAttr />
+									</td>
+									<td>
+										@ders.DersAdi
+										@if (kontenjanDolu)
+										{
+											<span class="badge bg-danger ms-2" title="Bu ders için kontenjan dolmuştur. Başka bir seçmeli ders seçmelisiniz.">Kontenjan Dolu</span>
+										}
+									</td>
+									<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
+									<td>@ders.Kredi</td>
+									<td>@ders.Kontenjan</td>
+									<td>
+										<strong>@mevcutKayit</strong>
+										@if (kontenjanDolu)
+										{
+											<span class="text-danger">(Dolu)</span>
+										}
+										else
+										{
+											<span class="text-muted">(@(ders.Kontenjan - mevcutKayit) boş)</span>
+										}
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+					@if (Model.SecmeliZorunluAdet > 0)
+					{
+						<div class="alert alert-info mt-3">
+							<strong>Bilgi:</strong> Bu dönem <strong>@Model.SecmeliZorunluAdet seçmeli ders</strong> seçmek zorundasınız.
+							<br />
+							<small class="text-muted">⚠️ Kontenjanı dolu olan seçmeli dersleri seçemezsiniz. Lütfen kontenjanı boş olan başka seçmeli dersler seçiniz.</small>
+						</div>
+					}
+				}
+				else
+				{
+					<p class="text-muted">Bu dönem için seçmeli ders bulunmuyor.</p>
+				}
+			</div>
+		</div>
+
+		@if (ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir && ViewBag.UsttenDersler != null && ((List<Obs.Models.DersProgrami>)ViewBag.UsttenDersler).Any())
+		{
+			<div class="card mb-4">
+				<div class="card-header" style="background: linear-gradient(135deg, #66b3ff 0%, #99ccff 100%); color: white;">
+					<h5 class="mb-0">⬆️ Üstten Dersler (AGNO >= 2.5 - Maksimum 40 Kredi)</h5>
+				</div>
+				<div class="card-body">
+					<div class="alert alert-info">
+						<strong>Bilgi:</strong> AGNO'nuz 2.50'nin üstünde olduğu için üstten ders alabilirsiniz. Üstten ders alırken toplam kredi 45'i geçemez (MADDE 15/1).
+					</div>
+					<div class="table-responsive">
+						<table class="table table-hover">
+							<thead>
+								<tr>
+									<th>Seç</th>
+									<th>Ders</th>
+									<th>Öğretmen</th>
+									<th>Kredi</th>
+								</tr>
+							</thead>
+							<tbody>
+								@foreach (var ders in (List<Obs.Models.DersProgrami>)ViewBag.UsttenDersler)
+								{
+									<tr>
+										<td>
+											<input type="checkbox" name="selectedUsttenDersIds" value="@ders.Id" class="form-check-input ustten-checkbox" data-kredi="@ders.Kredi" />
+										</td>
+										<td>@ders.DersAdi</td>
+										<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
+										<td>@ders.Kredi</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		}
+
+		<div class="d-flex justify-content-between align-items-center">
+			<div class="text-muted">
+				@if (ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir)
+				{
+					<span><strong>Maksimum Kredi:</strong> 45 kredi (AGNO >= 2.50 ve alttan ders yok). Normal dönem için 30 kredi olmalıdır.</span>
+				}
+				else
+				{
+					<span><strong>Maksimum Kredi:</strong> 40 kredi. Normal dönem için 30 kredi olmalıdır.</span>
+				}
+			</div>
+			@if (string.IsNullOrWhiteSpace(Model.Bolum) || string.IsNullOrWhiteSpace(Model.Sinif))
+			{
+				<button type="button" class="btn btn-secondary" disabled>Bölüm ve Sınıf Bilgisi Gerekli</button>
+			}
+			else
+			{
+				<button type="submit" class="btn btn-pink">Kaydı Kaydet</button>
+			}
+		</div>
+	</form>
+}
+
+<script>
+	(function () {
+		const zorunluInputs = document.querySelectorAll('.zorunlu-checkbox');
+		const electiveInputs = document.querySelectorAll('.elective-checkbox');
+		const usttenInputs = document.querySelectorAll('.ustten-checkbox');
+		const alttanInputs = document.querySelectorAll('.alttan-checkbox');
+		const creditLabel = document.getElementById('selected-credit');
+		const electiveLabel = document.getElementById('selected-electives');
+		const requiredCredit = parseInt(document.getElementById('required-credit').innerText);
+		const requiredElectivesEl = document.getElementById('required-electives');
+		const requiredElectives = requiredElectivesEl ? parseInt(requiredElectivesEl.innerText) : 0;
+		const usttenDersAlabilir = @(ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir ? "true" : "false");
+		
+		// Maksimum kredi limiti: Üstten ders alamayanlar için 40, alabilenler için 45
+		const maxKredi = usttenDersAlabilir ? 45 : 40;
+
+		// FF dersleri seçilmeden zorunlu dersler seçilemez
+		function checkAlttanDersler() {
+			const alttanSecili = Array.from(alttanInputs).some(cb => cb.checked);
+			zorunluInputs.forEach(cb => {
+				if (!alttanSecili && alttanInputs.length > 0) {
+					// FF dersleri varsa ve hiçbiri seçilmemişse, zorunlu dersler disable
+					cb.disabled = true;
+					cb.title = 'Önce alttan derslerinizi (FF) seçmelisiniz!';
+				} else {
+					// FF dersleri seçildiyse veya FF dersi yoksa, zorunlu dersler aktif
+					if (!cb.disabled || cb.title.includes('alttan')) {
+						cb.disabled = false;
+						cb.title = '';
+					}
+				}
+			});
+		}
+
+		function updateInfo() {
+			let totalCredit = 0;
+			let electiveCount = 0;
+
+			// Zorunlu dersler
+			zorunluInputs.forEach(cb => {
+				if (cb.checked) {
+					totalCredit += parseInt(cb.dataset.kredi);
+				}
+			});
+
+			// Seçmeli dersler
+			electiveInputs.forEach(cb => {
+				if (cb.checked) {
+					totalCredit += parseInt(cb.dataset.kredi);
+					electiveCount += 1;
+				}
+			});
+
+			// Üstten dersler
+			usttenInputs.forEach(cb => {
+				if (cb.checked) {
+					totalCredit += parseInt(cb.dataset.kredi);
+				}
+			});
+
+			// Alttan dersler
+			alttanInputs.forEach(cb => {
+				if (cb.checked) {
+					totalCredit += parseInt(cb.dataset.kredi);
+				}
+			});
+
+			// Kredi limiti kontrolü
+			const krediLimitAsildi = totalCredit > maxKredi;
+			
+			// Kredi gösterimi
+			if (krediLimitAsildi) {
+				creditLabel.style.color = 'red';
+				creditLabel.style.fontWeight = 'bold';
+				creditLabel.innerText = totalCredit + ' (Max ' + maxKredi + '!)';
+			} else {
+				creditLabel.style.color = '';
+				creditLabel.style.fontWeight = '';
+				creditLabel.innerText = totalCredit;
+			}
+
+			// Seçmeli ders sayısı
+			if (electiveLabel) {
+				electiveLabel.innerText = electiveCount;
+			}
+
+			// FF dersleri kontrolü
+			checkAlttanDersler();
+
+			// Kredi limiti aşıldıysa, seçilmemiş checkbox'ları disable et
+			const tumCheckboxlar = [...zorunluInputs, ...electiveInputs, ...usttenInputs, ...alttanInputs];
+			tumCheckboxlar.forEach(cb => {
+				// FF ders kontrolü zaten yapıldı, sadece kredi kontrolü yap
+				if (cb.classList.contains('zorunlu-checkbox') && cb.disabled && cb.title.includes('alttan')) {
+					// FF ders kontrolü nedeniyle disable edilmişse, dokunma
+					return;
+				}
+				
+				if (!cb.checked) {
+					const kredi = parseInt(cb.dataset.kredi);
+					if (krediLimitAsildi || (totalCredit + kredi > maxKredi)) {
+						cb.disabled = true;
+						cb.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
+					} else {
+						cb.disabled = false;
+						if (!cb.title.includes('alttan')) {
+							cb.title = '';
+						}
+					}
+				} else {
+					cb.disabled = false;
+					if (!cb.title.includes('alttan')) {
+						cb.title = '';
+					}
+				}
+			});
+		}
+
+		// İlk yüklemede güncelle
+		updateInfo();
+
+		// Event listener'lar
+		zorunluInputs.forEach(cb => {
+			cb.addEventListener('change', updateInfo);
+		});
+
+		electiveInputs.forEach(cb => {
+			cb.addEventListener('change', updateInfo);
+		});
+
+		usttenInputs.forEach(cb => {
+			cb.addEventListener('change', updateInfo);
+		});
+
+		alttanInputs.forEach(cb => {
+			cb.addEventListener('change', function() {
+				checkAlttanDersler();
+				updateInfo();
+			});
+		});
+		
+		// İlk yüklemede FF ders kontrolü
+		checkAlttanDersler();
+	})();
+</script>
+
