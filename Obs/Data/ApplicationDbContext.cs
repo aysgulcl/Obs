@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Obs.Models;
+using Microsoft.Data.SqlClient;
 
 namespace Obs.Data
 {
@@ -16,6 +17,9 @@ namespace Obs.Data
 		public DbSet<OgrenciDersKaydi> OgrenciDersKayitlari { get; set; }
 		public DbSet<DersKayitZamani> DersKayitZamanlari { get; set; }
 		public DbSet<AktifDonem> AktifDonemler { get; set; }
+		public DbSet<OgrenciDonemAGNO> OgrenciDonemAGNOLari { get; set; }
+		public DbSet<SistemTarihi> SistemTarihleri { get; set; }
+		public DbSet<SinavTarihi> SinavTarihleri { get; set; }
 
 		protected override void OnModelCreating(ModelBuilder builder)
 		{
@@ -32,9 +36,93 @@ namespace Obs.Data
 
 			// DersProgrami tablo adı
 			builder.Entity<DersProgrami>().ToTable("DersProgramlari");
-			builder.Entity<OgrenciDersKaydi>().ToTable("OgrenciDersKayitlari");
+			
+			// OgrenciDersKayitlari tablosunda trigger olduğunu belirt (OUTPUT clause kullanımını engellemek için)
+			// Migration dosyasında tanımlı trigger: TRG_PreventRequiredCourseModification
+			builder.Entity<OgrenciDersKaydi>().ToTable("OgrenciDersKayitlari", tb => tb.HasTrigger("TRG_PreventRequiredCourseModification"));
+			
 			builder.Entity<DersKayitZamani>().ToTable("DersKayitZamanlari");
 			builder.Entity<AktifDonem>().ToTable("AktifDonemler");
+			builder.Entity<OgrenciDonemAGNO>().ToTable("OgrenciDonemAGNOLari");
+			builder.Entity<SistemTarihi>().ToTable("SistemTarihleri");
+			builder.Entity<SinavTarihi>().ToTable("SinavTarihleri");
+			
+			// OgrenciDonemAGNO için unique constraint (StudentId + AkademikYil + Donem)
+			builder.Entity<OgrenciDonemAGNO>()
+				.HasIndex(o => new { o.StudentId, o.AkademikYil, o.Donem })
+				.IsUnique();
+			
+			// OgrenciDonemAGNO için precision ayarı
+			builder.Entity<OgrenciDonemAGNO>()
+				.Property(o => o.AGNO)
+				.HasPrecision(4, 2);
+			
+			// ApplicationUser için precision ayarı
+			builder.Entity<ApplicationUser>()
+				.Property(u => u.Ortalama)
+				.HasPrecision(4, 2);
+		}
+
+		// Trigger'ları handle etmek için SaveChanges metodunu override et
+		// SQL Server trigger'ları OUTPUT clause kullanımını engellediği için
+		// SaveChanges metodunu override edip trigger hatalarını handle ediyoruz
+		public override int SaveChanges(bool acceptAllChangesOnSuccess)
+		{
+			try
+			{
+				// OUTPUT clause kullanımını engellemek için acceptAllChangesOnSuccess = false kullan
+				// Bu, Entity Framework Core'un OUTPUT clause kullanmasını engeller
+				var result = base.SaveChanges(false);
+				if (acceptAllChangesOnSuccess)
+				{
+					ChangeTracker.AcceptAllChanges();
+				}
+				return result;
+			}
+			catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && 
+				(sqlEx.Message.Contains("trigger", StringComparison.OrdinalIgnoreCase) || 
+				 sqlEx.Message.Contains("OUTPUT clause", StringComparison.OrdinalIgnoreCase) ||
+				 sqlEx.Message.Contains("database triggers", StringComparison.OrdinalIgnoreCase)))
+			{
+				// Trigger hatası durumunda, OUTPUT clause kullanmadan tekrar dene
+				// AcceptAllChangesOnSuccess = false yaparak OUTPUT clause kullanımını engelle
+				var result = base.SaveChanges(false);
+				if (acceptAllChangesOnSuccess)
+				{
+					ChangeTracker.AcceptAllChanges();
+				}
+				return result;
+			}
+		}
+
+		// Trigger'ları handle etmek için SaveChangesAsync metodunu override et
+		public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+		{
+			try
+			{
+				// OUTPUT clause kullanımını engellemek için acceptAllChangesOnSuccess = false kullan
+				// Bu, Entity Framework Core'un OUTPUT clause kullanmasını engeller
+				var result = await base.SaveChangesAsync(false, cancellationToken);
+				if (acceptAllChangesOnSuccess)
+				{
+					ChangeTracker.AcceptAllChanges();
+				}
+				return result;
+			}
+			catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && 
+				(sqlEx.Message.Contains("trigger", StringComparison.OrdinalIgnoreCase) || 
+				 sqlEx.Message.Contains("OUTPUT clause", StringComparison.OrdinalIgnoreCase) ||
+				 sqlEx.Message.Contains("database triggers", StringComparison.OrdinalIgnoreCase)))
+			{
+				// Trigger hatası durumunda, OUTPUT clause kullanmadan tekrar dene
+				// AcceptAllChangesOnSuccess = false yaparak OUTPUT clause kullanımını engelle
+				var result = await base.SaveChangesAsync(false, cancellationToken);
+				if (acceptAllChangesOnSuccess)
+				{
+					ChangeTracker.AcceptAllChanges();
+				}
+				return result;
+			}
 		}
 	}
 }

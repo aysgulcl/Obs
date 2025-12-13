@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Obs.Models
 {
@@ -27,6 +28,12 @@ namespace Obs.Models
         
         [Display(Name = "Dönem Tekrarı Gerekiyor")]
         public bool DönemTekrarıGerekiyor { get; set; } = false;
+        
+        [Display(Name = "Ad")]
+        public string? Ad { get; set; }
+        
+        [Display(Name = "Soyad")]
+        public string? Soyad { get; set; }
     }
 }
 

@@ -32,11 +32,9 @@ namespace Obs.Data
 			const string teacher2Email = "ogretmen2@obs.local";
 			const string teacher3Email = "ogretmen3@obs.local";
 			const string teacher4Email = "ogretmen4@obs.local";
-			const string studentEmail = "ogrenci@obs.local";
 
 			const string adminPassword = "Admin!12345";
 			const string teacherPassword = "Ogretmen!12345";
-			const string studentPassword = "Ogrenci!12345";
 
 				// Roller yoksa oluştur
 			if (!await roleManager.RoleExistsAsync(adminRoleName))
@@ -268,9 +266,17 @@ namespace Obs.Data
 			}
 
 			// Test ders programı ve öğrenci kayıtları
-			await SeedSampleCoursesAsync(context, userManager, logger);
+			// ÖNEMLİ: Seed data metodunu devre dışı bıraktık
+			// "Tüm Öğretmen Derslerini Sıfırla" butonu kalıcı olarak çalışması için
+			// Dersler artık sadece admin panelinden manuel olarak eklenebilir
+			// await SeedSampleCoursesAsync(context, userManager, logger);
+			logger.LogInformation("Seed ders programı devre dışı bırakıldı. Dersler admin panelinden manuel olarak eklenebilir.");
 
-				logger.LogInformation("Seed veri başarıyla yüklendi.");
+			// Seed data öğrencilerini otomatik olarak sil (ogrenci*@obs.local formatındaki tüm öğrenciler)
+			// ÖNEMLİ: Öğrencilerin kalıcı olması için bu satır devre dışı bırakıldı
+			// await TemizleSeedDataOgrencileriAsync(context, userManager, logger);
+
+			logger.LogInformation("Seed veri başarıyla yüklendi.");
 			}
 			catch (Exception ex)
 			{
@@ -293,63 +299,89 @@ namespace Obs.Data
 				return;
 			}
 
-			// Müfredat panelindeki gerçek dersler
+			// Müfredat panelindeki gerçek dersler (görsellerdeki müfredata göre)
 			var mufredat = new Dictionary<string, List<(string DersAdi, int Kredi)>>
 			{
 				["1. Sınıf"] = new List<(string, int)>
 				{
+					// 1. Yarıyıl (Güz) - Toplam: 30 kredi
+					("Yabancı Dil I", 2),
 					("Matematik I", 6),
-					("Fizik I", 5),
-					("Bilgisayar Bilimlerine Giriş", 4),
-					("Programlamaya Giriş", 5),
-					("Türk Dili I", 2),
-					("İngilizce I", 2),
-					("Atatürk İlkeleri ve İnkılap Tarihi I", 2),
-					("Temel Elektronik", 4)
+					("Fizik I", 6),
+					("Kimya", 6),
+					("Bilgisayar Mühendisliğine Giriş", 2),
+					("Programlamaya Giriş", 6),
+					("Bilişim Teknolojilerine Giriş", 2),
+					// 2. Yarıyıl (Bahar) - Toplam: 30 kredi
+					("Yabancı Dil II", 2),
+					("Matematik II", 6),
+					("Fizik II", 6),
+					("Lineer Cebir", 5),
+					("Ayrık Matematik", 5),
+					("Nesneye Yönelik Programlama", 6)
 				},
 				["2. Sınıf"] = new List<(string, int)>
 				{
-					("Matematik II", 6),
-					("Fizik II", 5),
-					("Veri Yapıları", 5),
-					("Nesne Yönelimli Programlama", 4),
-					("Algoritmalar", 3),
-					("Lineer Cebir", 3),
+					// 3. Yarıyıl (Güz) - Toplam: 30 kredi
+					("Türk Dili I", 2),
+					("Atatürk İlkeleri ve İnkılap Tarihi I", 2),
+					("Diferansiyel Denklemler", 5),
+					("Sayısal Tasarım", 6),
+					("Veri Yapıları ve Algoritmalar", 5),
+					("Görsel Programlama", 5),
+					("Programlama Dilleri", 5),
+					// 4. Yarıyıl (Bahar) - Toplam: 30 kredi
 					("Türk Dili II", 2),
-					("İngilizce II", 2)
+					("Atatürk İlkeleri ve İnkılap Tarihi II", 2),
+					("Olasılık ve İstatistik", 4),
+					("Bilgisayar Organizasyonu ve Tasarım", 5),
+					("Otomata Teorisi", 4),
+					("Web Programlama", 4),
+					("Elektronik Devreler", 5),
+					("Sinyaller ve Sistemler", 4)
 				},
 				["3. Sınıf"] = new List<(string, int)>
 				{
-					// Zorunlu dersler (21 kredi)
-					("Veritabanı Sistemleri", 4),
-					("İşletim Sistemleri", 4),
-					("Bilgisayar Ağları", 4),
-					("Yazılım Mühendisliği", 3),
-					("Staj I", 2),
-					("Olasılık ve İstatistik", 4),
-					// Seçmeli dersler (6 tane, her biri 3 kredi) - öğrenci 3'ünü seçecek
-					("Web Programlama", 3),  // Seçmeli
-					("Mobil Programlama", 3),  // Seçmeli
-					("Bilgisayar Grafikleri", 3),  // Seçmeli
-					("Yapay Zeka Temelleri", 3),  // Seçmeli
-					("Veri Madenciliği", 3),  // Seçmeli
-					("İnsan Bilgisayar Etkileşimi", 3)  // Seçmeli
+					// 5. Yarıyıl (Güz) - Zorunlu + Seçmeli = 30 kredi (Zorunlu: 21, Seçmeli: 9)
+					("İşletim Sistemleri", 5),
+					("Yazılım Mühendisliği", 5),
+					("Mikrodenetleyiciler", 6),
+					("Veri Tabanı Yönetim Sistemleri", 5),
+					
+					// 5. Yarıyıl (Güz) - Seçmeli
+					("Seçmeli Ders I", 3),
+					("Seçmeli Ders II", 3),
+					("Üniversite Seçmeli Ders I ", 3),
+					// 6. Yarıyıl (Bahar) - Zorunlu + Seçmeli = 30 kredi (Zorunlu: 21, Seçmeli: 9)
+					("Veritabanı Yönetim Sistemleri", 5),
+					("Bilgisayar Ağları", 5),
+					("Yazılım Mühendisliği", 6),
+					("Mikroişlemciler ve Mikrodenetleyiciler", 5),
+					// 6. Yarıyıl (Bahar) - Seçmeli
+					("Seçmeli Ders III", 3),
+					("Seçmeli Ders IV", 3),
+					("Üniversite Seçmeli Ders II", 3)
 				},
 				["4. Sınıf"] = new List<(string, int)>
 				{
-					// Zorunlu dersler (21 kredi)
-					("Bitirme Projesi", 6),
-					("Yapay Zeka", 4),
-					("Makine Öğrenmesi", 4),
-					("Staj II", 2),
-					("Yazılım Proje Yönetimi", 5),
-					// Seçmeli dersler (6 tane, her biri 3 kredi) - öğrenci 3'ünü seçecek
-					("Bilgi Güvenliği", 3),  // Seçmeli
-					("Dağıtık Sistemler", 3),  // Seçmeli
-					("Seçmeli I", 3),  // Seçmeli
-					("Seçmeli II", 3),  // Seçmeli
-					("Seçmeli III", 3),  // Seçmeli
-					("Seçmeli IV", 3)  // Seçmeli
+					// 7. Yarıyıl (Güz) - Zorunlu + Seçmeli = 30 kredi (Zorunlu: 21, Seçmeli: 9)
+					("İş Sağlığı ve Güvenliği", 3),
+					("Bitirme Projesi I", 4),
+					("Bilgi Güvenliği", 5),
+					("Dağıtık Sistemler", 5),
+					("Staj I", 4),
+					// 7. Yarıyıl (Güz) - Seçmeli
+					("Seçmeli Ders V", 3),
+					("Seçmeli Ders VI", 3),
+					("Üniversite Seçmeli Ders III", 3),
+					// 8. Yarıyıl (Bahar) - Zorunlu + Seçmeli = 30 kredi (Zorunlu: 21, Seçmeli: 9)
+					("Bitirme Projesi II", 6),
+					("Staj II", 6),
+					("Bilgisayar Müh. Lab", 5),
+					("Yazılım Proje Yönetimi", 4),
+					("Seçmeli Ders VII", 3),
+					("Fakülte Teknik Seçmeli Ders", 3),
+					("Üniversite Seçmeli Ders IV", 3)
 				}
 			};
 
@@ -374,48 +406,50 @@ namespace Obs.Data
 				var dersler = mufredat[sinif];
 				var yeniDersler = new List<DersProgrami>();
 
-				// Her ders için hem Güz hem Bahar döneminde oluştur
-				for (int donem = 1; donem <= 2; donem++)
+				// ÖNEMLİ: Her ders sadece kendi döneminde oluşturulmalı
+				// "I" ile biten dersler Güz (Donem=1), "II" ile biten dersler Bahar (Donem=2)
+				// Diğer dersler için ders adına göre dönem belirle
+				for (int i = 0; i < dersler.Count; i++)
 				{
-					for (int i = 0; i < dersler.Count; i++)
+					var (dersAdi, kredi) = dersler[i];
+					
+					// Ders adına göre dönem belirle
+					var dersDonemi = GetDersDonemi(dersAdi, sinifNumarasi, i);
+					
+					// Bu ders zaten var mı kontrol et
+					var mevcutDers = await context.DersProgramlari
+						.FirstOrDefaultAsync(d => d.Sinif == sinif && d.Donem == dersDonemi && d.DersAdi == dersAdi && d.OgretmenId == ogretmen.Id);
+
+					if (mevcutDers == null)
 					{
-						var (dersAdi, kredi) = dersler[i];
-						
-						// Bu ders zaten var mı kontrol et
-						var mevcutDers = await context.DersProgramlari
-							.FirstOrDefaultAsync(d => d.Sinif == sinif && d.Donem == donem && d.DersAdi == dersAdi && d.OgretmenId == ogretmen.Id);
-
-						if (mevcutDers == null)
+						// 3. sınıf için: İlk 4 ders zorunlu (indeks 0-3), sonraki 3 ders seçmeli (indeks 4-6), sonraki 4 ders zorunlu (indeks 7-10), sonraki 3 ders seçmeli (indeks 11-13)
+						// 4. sınıf için: İlk 5 ders zorunlu (indeks 0-4), sonraki 3 ders seçmeli (indeks 5-7), sonraki 4 ders zorunlu/seçmeli (indeks 8-11), sonraki 3 ders seçmeli (indeks 12-14)
+						// 1. ve 2. sınıflar için tüm dersler zorunlu
+						var isSecmeli = false;
+						if (sinifNumarasi == 3)
 						{
-							// 3. sınıf için: İlk 6 ders zorunlu, son 6 ders seçmeli
-							// 4. sınıf için: İlk 5 ders zorunlu, son 6 ders seçmeli
-							// 1. ve 2. sınıflar için tüm dersler zorunlu
-							var isSecmeli = false;
-							if (sinifNumarasi == 3)
-							{
-								// 3. sınıf: İlk 6 ders zorunlu (indeks 0-5), son 6 ders seçmeli (indeks 6-11)
-								isSecmeli = i >= 6;
-							}
-							else if (sinifNumarasi == 4)
-							{
-								// 4. sınıf: İlk 5 ders zorunlu (indeks 0-4), son 6 ders seçmeli (indeks 5-10)
-								isSecmeli = i >= 5;
-							}
-
-							yeniDersler.Add(new DersProgrami
-							{
-								Bolum = "Bilgisayar Mühendisliği",
-								Sinif = sinif,
-								Donem = donem,
-								DersAdi = dersAdi,
-								OgretmenId = ogretmen.Id,
-								Gun = gunler[(i + donem) % gunler.Length],
-								Saat = saatler[i % saatler.Length],
-								IsSecmeli = isSecmeli,
-								Kontenjan = 30,
-								Kredi = kredi
-							});
+							// 3. sınıf: İlk 4 ders zorunlu (indeks 0-3), sonraki 3 ders seçmeli (indeks 4-6), sonraki 4 ders zorunlu (indeks 7-10), sonraki 3 ders seçmeli (indeks 11-13)
+							isSecmeli = (i >= 4 && i <= 6) || (i >= 11 && i <= 13);
 						}
+						else if (sinifNumarasi == 4)
+						{
+							// 4. sınıf: İlk 5 ders zorunlu (indeks 0-4), sonraki 3 ders seçmeli (indeks 5-7), sonraki 4 ders zorunlu/seçmeli (indeks 8-11), sonraki 3 ders seçmeli (indeks 12-14)
+							isSecmeli = (i >= 5 && i <= 7) || (i >= 12 && i <= 14);
+						}
+
+						yeniDersler.Add(new DersProgrami
+						{
+							Bolum = "Bilgisayar Mühendisliği",
+							Sinif = sinif,
+							Donem = dersDonemi, // Ders adına göre belirlenen dönem
+							DersAdi = dersAdi,
+							OgretmenId = ogretmen.Id,
+							Gun = gunler[i % gunler.Length],
+							Saat = saatler[i % saatler.Length],
+							IsSecmeli = isSecmeli,
+							Kontenjan = 30,
+							Kredi = kredi
+						});
 					}
 				}
 
@@ -427,278 +461,165 @@ namespace Obs.Data
 				}
 			}
 
-			// Öğrenci kayıtları için kontrol - her ders için kayıtları kontrol et
-			logger.LogInformation("Öğrenci kayıtları kontrol ediliyor...");
-			await SeedStudentEnrollmentsAsync(context, userManager, logger);
 		}
 
-		private static async Task SeedStudentEnrollmentsAsync(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ILogger logger)
+		// Ders adına göre dönem belirleme metodu
+		// "I" ile biten dersler Güz (Donem=1), "II" ile biten dersler Bahar (Donem=2)
+		// Diğer dersler için sınıf ve indeks bilgisine göre dönem belirle
+		private static int GetDersDonemi(string dersAdi, int sinifNumarasi, int dersIndex)
 		{
-			// Eski dummy dersleri filtrele (Ders 1.2, 1.3, 2.1 gibi)
-			var tumDersler = await context.DersProgramlari.ToListAsync();
-			var sampleCourses = tumDersler
-				.Where(d => !d.DersAdi.StartsWith("Ders ") && 
-				           !(d.DersAdi.Length <= 5 && System.Text.RegularExpressions.Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")))
-				.ToList();
-			var siniflar = new[] { "1. Sınıf", "2. Sınıf", "3. Sınıf", "4. Sınıf" };
+			if (string.IsNullOrWhiteSpace(dersAdi))
+				return 1; // Varsayılan Güz
 
-			logger.LogInformation("Öğrenci kayıtları ekleniyor...");
+			var dersAdiTrimmed = dersAdi.Trim();
 
-			var students = new List<ApplicationUser>();
-			const string studentPassword = "Ogrenci!12345";
-			const string studentRoleName = "Ogrenci";
-			
-			// Tüm öğrencileri tek bir yerde oluştur
-			// 1. ogrenci@obs.local (özel öğrenci)
-			var studentEmail = "ogrenci@obs.local";
-			var studentUser = await userManager.FindByEmailAsync(studentEmail);
-			if (studentUser == null)
-			{
-				studentUser = new ApplicationUser
-				{
-					UserName = studentEmail,
-					Email = studentEmail,
-					EmailConfirmed = true,
-					IsApproved = true,
-					Bolum = "Bilgisayar Mühendisliği",
-					Sinif = "1. Sınıf"
-				};
-				var studentCreate = await userManager.CreateAsync(studentUser, studentPassword);
-				if (!studentCreate.Succeeded)
-				{
-					throw new Exception("Ogrenci kullanici olusturulamadi: " + string.Join(", ", studentCreate.Errors.Select(e => e.Description)));
-				}
-			}
-			else
-			{
-				// Mevcut öğrenci için de Sinif ve Bolum bilgilerini güncelle
-				if (string.IsNullOrWhiteSpace(studentUser.Bolum))
-				{
-					studentUser.Bolum = "Bilgisayar Mühendisliği";
-				}
-				if (string.IsNullOrWhiteSpace(studentUser.Sinif))
-				{
-					studentUser.Sinif = "1. Sınıf";
-				}
-				await userManager.UpdateAsync(studentUser);
-			}
-			studentUser.LockoutEnd = null;
-			studentUser.AccessFailedCount = 0;
-			await userManager.UpdateAsync(studentUser);
-			if (!await userManager.IsInRoleAsync(studentUser, studentRoleName))
-			{
-				await userManager.AddToRoleAsync(studentUser, studentRoleName);
-			}
-			students.Add(studentUser);
+			// "II" ile biten dersler Bahar dönemi (önce "II" kontrolü, sonra "I" kontrolü)
+			if (dersAdiTrimmed.EndsWith("II", StringComparison.OrdinalIgnoreCase))
+				return 2; // Bahar
 
-			// 2. ogrenci01@obs.local - ogrenci40@obs.local (40 öğrenci)
-			for (int i = 1; i <= 40; i++)
+			// Özel durumlar: Bazı dersler sadece belirli dönemlerde olabilir
+			// 1. Sınıf Güz dersleri (1. Yarıyıl) - "I" ile bitenler ve özel dersler
+			var guzDersleri1Sinif = new[] { "Bilgisayar Mühendisliğine Giriş", "Programlamaya Giriş", "Bilişim Teknolojilerine Giriş", "Kimya", "Yabancı Dil I", "Matematik I", "Fizik I" };
+			if (sinifNumarasi == 1 && guzDersleri1Sinif.Any(d => dersAdiTrimmed.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
+				return 1; // Güz
+
+			// 1. Sınıf Bahar dersleri (2. Yarıyıl) - "II" ile bitenler ve özel dersler
+			var baharDersleri1Sinif = new[] { "Yabancı Dil II", "Matematik II", "Fizik II", "Lineer Cebir", "Ayrık Matematik", "Nesneye Yönelik Programlama" };
+			if (sinifNumarasi == 1 && baharDersleri1Sinif.Any(d => dersAdiTrimmed.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
+				return 2; // Bahar
+
+			// "I" ile biten dersler Güz dönemi (yukarıdaki özel durumlar kontrol edildikten sonra)
+			if (dersAdiTrimmed.EndsWith("I", StringComparison.OrdinalIgnoreCase))
+				return 1; // Güz
+
+			// 2. Sınıf Güz dersleri (3. Yarıyıl)
+			var guzDersleri2Sinif = new[] { "Diferansiyel Denklemler", "Sayısal Tasarım", "Veri Yapıları ve Algoritmalar", "Görsel Programlama", "Programlama Dilleri" };
+			if (sinifNumarasi == 2 && guzDersleri2Sinif.Any(d => dersAdiTrimmed.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
+				return 1; // Güz
+
+			// 2. Sınıf Bahar dersleri (4. Yarıyıl)
+			var baharDersleri2Sinif = new[] { "Olasılık ve İstatistik", "Bilgisayar Organizasyonu ve Tasarım", "Otomata Teorisi", "Web Programlama", "Elektronik Devreler", "Sinyaller ve Sistemler" };
+			if (sinifNumarasi == 2 && baharDersleri2Sinif.Any(d => dersAdiTrimmed.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
+				return 2; // Bahar
+
+			// 3. ve 4. sınıf için: İlk yarı dersler Güz, ikinci yarı dersler Bahar
+			// 3. sınıf: İlk 7 ders Güz (5. Yarıyıl - indeks 0-6), son 7 ders Bahar (6. Yarıyıl - indeks 7-13)
+			// 4. sınıf: İlk 8 ders Güz (7. Yarıyıl - indeks 0-7), son 7 ders Bahar (8. Yarıyıl - indeks 8-14)
+			if (sinifNumarasi == 3)
 			{
-				var email = $"ogrenci{i:00}@obs.local";
-				var existing = await userManager.FindByEmailAsync(email);
-				if (existing == null)
-				{
-					existing = new ApplicationUser
-					{
-						UserName = email,
-						Email = email,
-						EmailConfirmed = true,
-						IsApproved = true,
-						Bolum = "Bilgisayar Mühendisliği",
-						Sinif = siniflar[i % siniflar.Length]
-					};
-					await userManager.CreateAsync(existing, studentPassword);
-					await userManager.AddToRoleAsync(existing, studentRoleName);
-				}
-				else
-				{
-					// Mevcut öğrenci için de Sinif ve Bolum bilgilerini güncelle
-					if (string.IsNullOrWhiteSpace(existing.Bolum))
-					{
-						existing.Bolum = "Bilgisayar Mühendisliği";
-					}
-					if (string.IsNullOrWhiteSpace(existing.Sinif))
-					{
-						existing.Sinif = siniflar[i % siniflar.Length];
-					}
-					await userManager.UpdateAsync(existing);
-				}
-				existing.LockoutEnd = null;
-				existing.AccessFailedCount = 0;
-				await userManager.UpdateAsync(existing);
-				if (!await userManager.IsInRoleAsync(existing, studentRoleName))
-				{
-					await userManager.AddToRoleAsync(existing, studentRoleName);
-				}
-				students.Add(existing);
+				return dersIndex < 7 ? 1 : 2; // İlk 7 ders Güz, son 7 ders Bahar
+			}
+			else if (sinifNumarasi == 4)
+			{
+				return dersIndex < 8 ? 1 : 2; // İlk 8 ders Güz, son 7 ders Bahar
 			}
 
-			// Mevcut akademik yıl ve dönem
-			var simdikiAy = DateTime.UtcNow.Month;
-			var simdikiYil = DateTime.UtcNow.Year;
-			var mevcutYil = simdikiAy >= 8 ? simdikiYil : simdikiYil - 1; // Ağustos ve sonrası yeni yıl başlar
-			var mevcutDonem = (simdikiAy >= 2 && simdikiAy <= 7) ? 2 : 1; // Şubat-Temmuz: Bahar, Ağustos-Ocak: Güz
+			// Varsayılan: Güz dönemi
+			return 1;
+		}
 
-			// Mevcut dönem için otomatik kayıt yapılmayacak - öğrenciler manuel seçecek
-			var eklenenKayitSayisi = 0;
-
-			// Her sınıf için geçmiş dönemler oluştur
-			foreach (var sinif in siniflar)
+		// Seed data öğrencilerini temizle (ogrenci*@obs.local formatındaki tüm öğrenciler)
+		private static async Task TemizleSeedDataOgrencileriAsync(ApplicationDbContext context, UserManager<ApplicationUser> userManager, ILogger logger)
+		{
+			try
 			{
-				var sinifNumarasi = Array.IndexOf(siniflar, sinif) + 1; // 1, 2, 3, 4
-				var sinifOgrencileri = students.Where(s => s.Sinif == sinif).ToList();
+				// Tüm ogrenci*@obs.local formatındaki öğrencileri bul
+				// EF Core StringComparison ile StartsWith/EndsWith'i çeviremediği için önce çekip sonra filtreliyoruz
+				var tumKullanicilar = await context.Users
+					.Where(u => u.Email != null)
+					.ToListAsync();
 				
-				// Her öğrenci için geçmiş dönemler oluştur
-				foreach (var student in sinifOgrencileri)
+				var seedOgrenciler = tumKullanicilar
+					.Where(u => u.Email != null && 
+					           u.Email.StartsWith("ogrenci", StringComparison.OrdinalIgnoreCase) && 
+					           u.Email.EndsWith("@obs.local", StringComparison.OrdinalIgnoreCase))
+					.ToList();
+
+				if (!seedOgrenciler.Any())
 				{
-					// Öğrencinin sınıfına göre geçmiş yıl sayısı
-					// 4. sınıf: 3 yıl önce başlamış (6 dönem geçmiş)
-					// 3. sınıf: 2 yıl önce başlamış (4 dönem geçmiş)
-					// 2. sınıf: 1 yıl önce başlamış (2 dönem geçmiş)
-					// 1. sınıf: Yeni başlamış (0 dönem geçmiş)
-					var gecmisYilSayisi = sinifNumarasi - 1;
-					var toplamGecmisDonem = gecmisYilSayisi * 2; // Her yıl 2 dönem (Güz + Bahar)
+					logger.LogInformation("Silinecek SeedData öğrencisi bulunamadı.");
+					return;
+				}
+
+				var ogrenciIds = seedOgrenciler.Select(o => o.Id).ToList();
+				var silinenSayisi = 0;
+
+				// 1. Öğrencilerin ders kayıtlarını sil (trigger hatası için direkt SQL kullan)
+				var dersKayitlari = await context.OgrenciDersKayitlari
+					.Where(k => ogrenciIds.Contains(k.StudentId))
+					.ToListAsync();
+				
+				if (dersKayitlari.Any())
+				{
+					// Direkt SQL komutu ile sil (trigger hatası olmaz)
+					var ogrenciIdsString = string.Join(",", ogrenciIds.Select(id => $"'{id}'"));
+					await context.Database.ExecuteSqlRawAsync($"DELETE FROM OgrenciDersKayitlari WHERE StudentId IN ({ogrenciIdsString})");
+				}
+
+				// 2. Öğrencilerin dönem AGNO kayıtlarını sil (tablo varsa)
+				try
+				{
+					var agnoKayitlari = await context.OgrenciDonemAGNOLari
+						.Where(a => ogrenciIds.Contains(a.StudentId))
+						.ToListAsync();
 					
-					// Geçmiş dönemleri oluştur (en eski dönemden başlayarak)
-					for (int donemIndex = 0; donemIndex < toplamGecmisDonem; donemIndex++)
+					if (agnoKayitlari.Any())
 					{
-						// Hangi yıl ve dönem olduğunu hesapla
-						// donemIndex 0: En eski yılın Güz dönemi
-						// donemIndex 1: En eski yılın Bahar dönemi
-						// donemIndex 2: İkinci yılın Güz dönemi
-						// ...
-						var yilOffset = donemIndex / 2; // Kaç yıl önce
-						var donemNumarasi = (donemIndex % 2) + 1; // 1 = Güz, 2 = Bahar
-						
-						var gecmisYil = mevcutYil - gecmisYilSayisi + yilOffset;
-						
-						// Bu dönem için hangi sınıfın derslerini alacağız?
-						// Öğrenci 1. sınıfta başladı, şu an sinifNumarasi. sınıfta
-						// donemIndex 0-1: 1. sınıf dersleri
-						// donemIndex 2-3: 2. sınıf dersleri
-						// donemIndex 4-5: 3. sınıf dersleri
-						// ...
-						var oDonemdekiSinif = (donemIndex / 2) + 1; // 1, 2, 3, 4
-						var oDonemdekiSinifAdi = siniflar[oDonemdekiSinif - 1];
-						
-						// Bu dönem için dersleri bul
-						var donemDersleri = sampleCourses
-							.Where(c => c.Sinif == oDonemdekiSinifAdi && c.Donem == donemNumarasi)
-							.ToList();
+						// Direkt SQL komutu ile sil (trigger hatası olmaz)
+						var ogrenciIdsString = string.Join(",", ogrenciIds.Select(id => $"'{id}'"));
+						await context.Database.ExecuteSqlRawAsync($"DELETE FROM OgrenciDonemAGNOLari WHERE StudentId IN ({ogrenciIdsString})");
+					}
+				}
+				catch (Exception)
+				{
+					// Tablo yoksa sessizce devam et
+				}
 
-						foreach (var course in donemDersleri)
+				// 3. Öğrenci kullanıcılarını TAMAMEN sil (Identity'den tamamen temizlemek için)
+				foreach (var ogrenci in seedOgrenciler)
+				{
+					try
+					{
+						// Tüm claims'leri sil
+						var claims = await userManager.GetClaimsAsync(ogrenci);
+						foreach (var claim in claims)
 						{
-							// Bu öğrenci bu derse zaten kayıtlı mı kontrol et
-							var mevcutKayit = await context.OgrenciDersKayitlari
-								.FirstOrDefaultAsync(k => k.StudentId == student.Id && 
-									k.DersProgramiId == course.Id && 
-									k.AkademikYil == gecmisYil && 
-									k.Donem == donemNumarasi);
+							await userManager.RemoveClaimAsync(ogrenci, claim);
+						}
 
-							if (mevcutKayit == null)
-							{
-								// Öğrenci performansına göre not belirle (öğrenci ID'sine göre tutarlı)
-								var studentSeed = student.Id.GetHashCode() + donemIndex;
-								var studentRandom = new Random(studentSeed);
-								
-								// Öğrenci performans seviyesi (0-100)
-								var performans = studentRandom.Next(0, 100);
-								
-								// Performansa göre harf notu belirle
-								string harfNotu;
-								if (performans >= 90) harfNotu = "AA";
-								else if (performans >= 80) harfNotu = "BA";
-								else if (performans >= 70) harfNotu = "BB";
-								else if (performans >= 60) harfNotu = "CB";
-								else if (performans >= 50) harfNotu = "CC";
-								else if (performans >= 40) harfNotu = "DC";
-								else if (performans >= 30) harfNotu = "DD";
-								else harfNotu = "FF";
+						// Tüm rollerini kaldır
+						var ogrenciRolleri = await userManager.GetRolesAsync(ogrenci);
+						if (ogrenciRolleri.Any())
+						{
+							await userManager.RemoveFromRolesAsync(ogrenci, ogrenciRolleri);
+						}
 
-								// Vize ve Final notlarını hesapla (Harf notuna göre)
-								int vizeNot, finalNot, hamNot;
-								switch (harfNotu)
-								{
-									case "AA":
-										vizeNot = studentRandom.Next(85, 100);
-										finalNot = studentRandom.Next(85, 100);
-										break;
-									case "BA":
-										vizeNot = studentRandom.Next(75, 90);
-										finalNot = studentRandom.Next(75, 90);
-										break;
-									case "BB":
-										vizeNot = studentRandom.Next(65, 80);
-										finalNot = studentRandom.Next(65, 80);
-										break;
-									case "CB":
-										vizeNot = studentRandom.Next(55, 70);
-										finalNot = studentRandom.Next(55, 70);
-										break;
-									case "CC":
-										vizeNot = studentRandom.Next(45, 60);
-										finalNot = studentRandom.Next(45, 60);
-										break;
-									case "DC":
-										vizeNot = studentRandom.Next(35, 50);
-										finalNot = studentRandom.Next(35, 50);
-										break;
-									case "DD":
-										vizeNot = studentRandom.Next(25, 40);
-										finalNot = studentRandom.Next(25, 40);
-										break;
-									default: // FF
-										vizeNot = studentRandom.Next(0, 50);
-										finalNot = studentRandom.Next(0, 50);
-										break;
-								}
+						// Tüm login'lerini sil
+						var logins = await userManager.GetLoginsAsync(ogrenci);
+						foreach (var login in logins)
+						{
+							await userManager.RemoveLoginAsync(ogrenci, login.LoginProvider, login.ProviderKey);
+						}
 
-								// Ham not hesapla (Vize %40 + Final %60)
-								hamNot = (int)Math.Round(vizeNot * 0.4 + finalNot * 0.6);
-
-								// Final notu 50'nin altındaysa FF
-								if (finalNot < 50)
-								{
-									harfNotu = "FF";
-								}
-
-								var kayit = new OgrenciDersKaydi
-								{
-									StudentId = student.Id,
-									DersProgramiId = course.Id,
-									AkademikYil = gecmisYil,
-									Donem = donemNumarasi,
-									IsSecmeli = course.IsSecmeli,
-									Kredi = course.Kredi,
-									VizeNot = vizeNot,
-									FinalNot = finalNot,
-									HamNot = hamNot,
-									HarfNotu = harfNotu,
-									Durum = harfNotu == "FF" ? "Kaldı" : "Geçti",
-									KayitTarihi = DateTime.UtcNow.AddMonths(-(toplamGecmisDonem - donemIndex) * 6)
-								};
-
-								context.OgrenciDersKayitlari.Add(kayit);
-								eklenenKayitSayisi++;
-							}
+						// Sonra kullanıcıyı Identity'den TAMAMEN sil
+						var result = await userManager.DeleteAsync(ogrenci);
+						if (result.Succeeded)
+						{
+							silinenSayisi++;
 						}
 					}
+					catch
+					{
+						// Hata olsa bile devam et
+					}
 				}
-			}
 
-			// Mevcut dönem için otomatik kayıt YAPILMAYACAK
-			// Öğrenciler derslerini manuel olarak seçecekler (zorunlu dersler dahil)
-			// Bu sayede hem mevcut öğrenciler hem de yeni öğrenciler için aynı mantık geçerli olacak
-			logger.LogInformation("Mevcut dönem için otomatik ders kaydı yapılmıyor. Öğrenciler derslerini manuel olarak seçecekler (zorunlu dersler dahil).");
-
-			if (eklenenKayitSayisi > 0)
-			{
-				await context.SaveChangesAsync();
-				logger.LogInformation($"{eklenenKayitSayisi} yeni öğrenci ders kaydı eklendi (geçmiş dönemler dahil).");
+				logger.LogInformation($"{silinenSayisi} SeedData öğrencisi ve tüm kayıtları başarıyla silindi.");
 			}
-			else
+			catch (Exception ex)
 			{
-				logger.LogInformation("Tüm öğrenciler derslere kayıtlı.");
+				logger.LogError(ex, "SeedData öğrencileri silinirken bir hata oluştu.");
+				// Hata olsa bile devam et, uygulama başlatılmaya devam etsin
 			}
 		}
 	}

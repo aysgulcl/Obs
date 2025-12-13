@@ -65,12 +65,17 @@ else
 											<th style="padding: 15px; font-weight: 600;">Ders Adı</th>
 											<th style="padding: 15px; font-weight: 600; text-align: center;">Kredi</th>
 											<th style="padding: 15px; font-weight: 600;">Öğretmen</th>
+											<th style="padding: 15px; font-weight: 600; text-align: center;">Harf Notu</th>
 											<th style="padding: 15px; font-weight: 600; text-align: center;">Tür</th>
 										</tr>
 									</thead>
 									<tbody>
 										@foreach (dynamic ders in grup.Dersler)
 										{
+											var harfNotu = ders.HarfNotu?.ToString() ?? "-";
+											var harfNotuRenk = harfNotu == "-" ? "#999" : 
+												(harfNotu == "FF" ? "#ff6666" : 
+												(harfNotu == "AA" || harfNotu == "BA" ? "#66ff99" : "#ffcc99"));
 											<tr style="border-bottom: 1px solid #ffccf2;">
 												<td style="padding: 15px; vertical-align: middle;">
 													<strong style="color: #333; font-size: 1rem;">@ders.DersAdi</strong>
@@ -82,6 +87,9 @@ else
 												</td>
 												<td style="padding: 15px; vertical-align: middle;">
 													<span style="color: #555; font-size: 0.9rem;">👨‍🏫 @ders.OgretmenEmail</span>
+												</td>
+												<td style="padding: 15px; text-align: center; vertical-align: middle;">
+													<span style="color: @harfNotuRenk; font-weight: bold; font-size: 1rem;">@harfNotu</span>
 												</td>
 												<td style="padding: 15px; text-align: center; vertical-align: middle;">
 													@if (ders.IsSecmeli)

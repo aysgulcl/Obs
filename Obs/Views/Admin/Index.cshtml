@@ -247,16 +247,14 @@
 
 		/* Logout butonu */
 		.logout-btn {
-			position: absolute;
-			top: 20px;
-			right: 20px;
 			background-color: #ff3366;
 			color: white;
 			padding: 10px 20px;
 			border-radius: 5px;
-			text-decoration: none;
+			border: none;
 			font-weight: 500;
 			transition: all 0.3s ease;
+			cursor: pointer;
 		}
 
 		.logout-btn:hover {
@@ -306,11 +304,41 @@
 </head>
 <body>
 	<div class="admin-container">
-		<!-- Logout Butonu -->
-		<form asp-controller="Account" asp-action="Logout" method="post" style="position: absolute; top: 20px; right: 20px;">
-			@Html.AntiForgeryToken()
-			<button type="submit" class="logout-btn">Çıkış Yap</button>
-		</form>
+		<!-- Sistem Tarihi Ayarlama ve Logout Butonu -->
+		<div style="position: absolute; top: 20px; right: 20px; display: flex; gap: 15px; align-items: flex-start; z-index: 1000;">
+			<!-- Sistem Tarihi Ayarlama -->
+			<div style="background-color: #ffffff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); min-width: 350px;">
+				<div style="font-weight: 600; color: #333; margin-bottom: 10px; font-size: 0.9rem;">📅 Sistem Tarihi</div>
+				@if (ViewBag.SistemTarihi != null)
+				{
+					<div style="margin-bottom: 10px; font-size: 0.85rem; color: #666;">
+						Mevcut: <strong style="color: #ff66b2;">@(((DateTime)ViewBag.SistemTarihi).ToString("dd.MM.yyyy"))</strong>
+					</div>
+				}
+				<form asp-action="SistemTarihiAyarla" method="post" style="margin-bottom: 8px;">
+					@Html.AntiForgeryToken()
+					<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+						<input type="date" name="tarih" value="@(ViewBag.SistemTarihi != null ? ((DateTime)ViewBag.SistemTarihi).ToString("yyyy-MM-dd") : DateTime.Now.ToString("yyyy-MM-dd"))" 
+							   class="form-control" style="width: 140px; flex: 0 0 auto;" required />
+						<input type="text" name="aciklama" placeholder="Açıklama" 
+							   class="form-control" style="width: 120px; flex: 1 1 auto;" />
+						<button type="submit" class="btn btn-primary btn-sm" style="padding: 6px 12px; white-space: nowrap;">Ayarla</button>
+					</div>
+				</form>
+				<form asp-action="SistemTarihiSifirla" method="post">
+					@Html.AntiForgeryToken()
+					<button type="submit" class="btn btn-outline-secondary btn-sm" style="width: 100%; padding: 6px 12px;" 
+							onclick="return confirm('Sistem tarihini gerçek tarihe sıfırlamak istediğinizden emin misiniz?');">
+						Gerçek Tarihe Sıfırla
+					</button>
+				</form>
+			</div>
+			<!-- Logout Butonu -->
+			<form asp-controller="Account" asp-action="Logout" method="post" style="flex-shrink: 0;">
+				@Html.AntiForgeryToken()
+				<button type="submit" class="logout-btn" style="position: static; white-space: nowrap;">🚪 Çıkış Yap</button>
+			</form>
+		</div>
 
 		<!-- Başlık -->
 		<div class="page-header">
@@ -353,7 +381,9 @@
 							<thead>
 								<tr>
 									<th>E-posta</th>
-									<th>Rol Ata</th>
+									<th>Rol</th>
+									<th>Ad</th>
+									<th>Soyad</th>
 									<th>İşlemler</th>
 								</tr>
 							</thead>
@@ -363,22 +393,30 @@
 									<tr>
 										<td><strong>@user.Email</strong></td>
 										<td>
-											<form asp-action="ApproveUser" method="post" style="display: inline;">
+											<select name="role" class="form-select form-select-sm role-select" style="width: 150px;" form="approve-form-@user.Id" required>
+												<option value="">Rol Seçiniz...</option>
+												<option value="Ogrenci">Öğrenci</option>
+												<option value="Ogretmen">Öğretmen</option>
+											</select>
+										</td>
+										<td>
+											<input type="text" class="form-control form-control-sm ad-input" value="@(user.Ad ?? "")" style="width: 150px;" readonly />
+											<input type="hidden" name="ad" value="@(user.Ad ?? "")" form="approve-form-@user.Id" />
+										</td>
+										<td>
+											<input type="text" class="form-control form-control-sm soyad-input" value="@(user.Soyad ?? "")" style="width: 150px;" readonly />
+											<input type="hidden" name="soyad" value="@(user.Soyad ?? "")" form="approve-form-@user.Id" />
+										</td>
+										<td>
+											<form asp-action="ApproveUser" method="post" class="approve-form" id="approve-form-@user.Id" data-user-id="@user.Id">
 												@Html.AntiForgeryToken()
 												<input type="hidden" name="userId" value="@user.Id" />
-												<select name="role" class="form-select form-select-sm d-inline-block" style="width: auto;" required>
-													<option value="">Rol Seçiniz...</option>
-													<option value="Ogrenci">Öğrenci</option>
-													<option value="Ogretmen">Öğretmen</option>
-												</select>
-												<button type="submit" class="btn btn-sm btn-success ms-2" onclick="return confirm('Bu kullanıcıyı onaylamak istediğinizden emin misiniz?');">
+												<button type="submit" class="btn btn-sm btn-success" onclick="return validateApproveForm(this);">
 													✓ Onayla
 												</button>
 											</form>
-										</td>
-										<td>
 											<!-- Reddet Butonu -->
-											<form asp-action="RejectUser" method="post" style="display: inline;">
+											<form asp-action="RejectUser" method="post" style="display: inline-block; margin-left: 5px;">
 												@Html.AntiForgeryToken()
 												<input type="hidden" name="userId" value="@user.Id" />
 												<button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Bu kullanıcıyı reddetmek ve silmek istediğinizden emin misiniz?');">
@@ -391,6 +429,39 @@
 							</tbody>
 						</table>
 					</div>
+					<script>
+						// Form gönderilmeden önce rol ve ad/soyad kontrolü
+						function validateApproveForm(button) {
+							var form = button.closest('form');
+							var formId = form.id;
+							var roleSelect = document.querySelector('.role-select[form="' + formId + '"]');
+							var role = roleSelect ? roleSelect.value : '';
+							
+							if (!role) {
+								alert('Lütfen bir rol seçiniz.');
+								if (roleSelect) roleSelect.focus();
+								return false;
+							}
+							
+							// Hem öğrenci hem öğretmen için ad ve soyad zorunlu
+							var row = form.closest('tr');
+							var adInput = row.querySelector('.ad-input');
+							var soyadInput = row.querySelector('.soyad-input');
+							
+							if (!adInput || !adInput.value || !adInput.value.trim()) {
+								alert('Ad bilgisi zorunludur.');
+								if (adInput) adInput.focus();
+								return false;
+							}
+							if (!soyadInput || !soyadInput.value || !soyadInput.value.trim()) {
+								alert('Soyad bilgisi zorunludur.');
+								if (soyadInput) soyadInput.focus();
+								return false;
+							}
+
+							return confirm('Bu kullanıcıyı onaylamak istediğinizden emin misiniz?');
+						}
+					</script>
 				}
 				else
 				{
@@ -407,6 +478,11 @@
 				<h5>📅 Ders Programı Yönetimi</h5>
 				<p>Sınıflar için ders programı oluşturun ve yönetin.</p>
 				<a class="btn btn-primary" asp-action="DersProgrami" asp-controller="Admin">Yönet</a>
+			</div>
+			<div class="feature-card">
+				<h5>📝 Sınav Tarihi Yönetimi</h5>
+				<p>Her ders için vize ve final sınav tarihlerini belirleyin ve yönetin.</p>
+				<a class="btn btn-primary" asp-action="SinavTarihleri" asp-controller="Admin">Yönet</a>
 			</div>
 			<div class="feature-card">
 				<h5>📘 Müfredat Paneli</h5>
@@ -435,8 +511,139 @@
 			</div>
 		</div>
 
+		<!-- Ders Kayıt İstatistikleri -->
+		@if (ViewBag.DersKayitIstatistikleri != null)
+		{
+			<div class="card">
+				<div class="card-header">
+					<h5 class="mb-0">
+						📊 Ders Kayıt İstatistikleri (Anlık)
+						<span class="badge bg-info ms-2">@ViewBag.AktifYil - @ViewBag.AktifDonem Dönemi</span>
+					</h5>
+				</div>
+				<div class="card-body">
+					<div class="table-responsive">
+						<table class="table">
+							<thead>
+								<tr>
+									<th>Sınıf</th>
+									<th>Ders Adı</th>
+									<th>Dönem</th>
+									<th>Tür</th>
+									<th>Kredi</th>
+									<th style="text-align: center;">Öğrenci Sayısı</th>
+									<th style="text-align: center;">Kontenjan</th>
+									<th style="text-align: center;">Doluluk Oranı</th>
+								</tr>
+							</thead>
+							<tbody>
+								@foreach (dynamic ders in ViewBag.DersKayitIstatistikleri)
+								{
+									@foreach (dynamic donem in ders.Donemler)
+									{
+										var dolulukOrani = (double)donem.DoluOran;
+										var dolulukRenk = dolulukOrani >= 100 ? "#ff3366" : (dolulukOrani >= 80 ? "#ffcc00" : "#66ff99");
+										var dolulukYuzde = Math.Round(dolulukOrani, 1);
+										
+										<tr>
+											<td><span class="badge bg-secondary">@ders.Sinif</span></td>
+											<td>
+												@{
+													var secmeliSecenekler = donem.IsSecmeli && ((dynamic)donem).SecmeliDersSecenekleri != null 
+														? ((List<string>)((dynamic)donem).SecmeliDersSecenekleri) 
+														: null;
+												}
+												@if (secmeliSecenekler != null && secmeliSecenekler.Any())
+												{
+													<div style="background-color: #fff5fc; padding: 10px; border-radius: 6px; border: 2px solid #ff66b2;">
+														<strong style="color: #c2185b;">@ders.DersAdi</strong>
+														<small style="color: #666; display: block; margin-top: 4px; margin-bottom: 6px; font-style: italic;">
+															(Birinden biri seçilmek zorunda)
+														</small>
+														<div style="margin-top: 6px; padding-left: 12px;">
+															@foreach (var secenek in secmeliSecenekler)
+															{
+																<div style="color: #333; font-size: 0.9rem; margin-bottom: 4px; padding: 4px; background-color: #fff; border-left: 2px solid #ff99cc; border-radius: 3px;">
+																	• @secenek
+																</div>
+															}
+														</div>
+													</div>
+												}
+												else
+												{
+													<strong>@ders.DersAdi</strong>
+												}
+											</td>
+											<td>@donem.Donem</td>
+											<td>
+												@if (donem.IsSecmeli)
+												{
+													<span class="badge bg-success">Seçmeli</span>
+												}
+												else
+												{
+													<span class="badge bg-warning" style="background-color: #ffcc99 !important; color: #333;">Zorunlu</span>
+												}
+											</td>
+											<td>@donem.Kredi</td>
+											<td style="text-align: center;">
+												<span class="badge" style="background-color: #66b3ff; color: white; font-size: 1rem; padding: 6px 12px;">
+													@donem.OgrenciSayisi
+												</span>
+											</td>
+											<td style="text-align: center;">
+												@if (donem.IsSecmeli)
+												{
+													@if (donem.Kontenjan == 0)
+													{
+														<span class="badge bg-warning" style="color: #333;">Belirlenmedi</span>
+													}
+													else if (donem.DersProgramiId > 0)
+													{
+														<form asp-action="KontenjanGuncelle" method="post" style="display: inline;" onsubmit="return confirm('Kontenjanı güncellemek istediğinizden emin misiniz?');">
+															@Html.AntiForgeryToken()
+															<input type="hidden" name="dersProgramiId" value="@donem.DersProgramiId" />
+															<input type="number" name="kontenjan" value="@donem.Kontenjan" min="1" max="200" 
+																   class="form-control form-control-sm d-inline-block" style="width: 80px; display: inline;" 
+																   onchange="this.form.submit();" />
+														</form>
+													}
+													else
+													{
+														<span>@donem.Kontenjan</span>
+													}
+												}
+												else
+												{
+													<span class="badge bg-secondary">Sınırsız</span>
+												}
+											</td>
+											<td style="text-align: center;">
+												@if (donem.IsSecmeli)
+												{
+													<span class="badge" style="background-color: @dolulukRenk; color: @(dolulukOrani >= 80 ? "white" : "#333");">
+														%@dolulukYuzde
+													</span>
+												}
+												else
+												{
+													<span class="text-muted">-</span>
+												}
+											</td>
+										</tr>
+									}
+								}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		}
+
+
 		<div class="alert alert-info" role="alert">
-			💡 Admin olarak giriş yaptınız. Yukarıdaki tabloda onay bekleyen kayıt isteklerini görüntüleyebilir ve onaylayabilirsiniz.
+			💡 Admin olarak giriş yaptınız. Yukarıdaki tabloda onay bekleyen kayıt isteklerini görüntüleyebilir ve onaylayabilirsiniz. Ders kayıt istatistikleri anlık olarak güncellenmektedir.
 		</div>
 	</div>
 

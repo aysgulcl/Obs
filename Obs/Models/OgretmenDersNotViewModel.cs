@@ -19,6 +19,7 @@ namespace Obs.Models
 		public int KayitId { get; set; }
 		public int? VizeNot { get; set; }
 		public int? FinalNot { get; set; }
+		public string? HarfNotu { get; set; } // Manuel harf notu girişi için (< 10 öğrenci durumunda)
 	}
 
 	public class OgretmenDersNotViewModel

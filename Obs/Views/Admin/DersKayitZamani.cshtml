@@ -181,7 +181,7 @@
 					<div class="row">
 						<div class="col-md-3 mb-3">
 							<label class="form-label">Akademik Yıl</label>
-							<input type="number" name="akademikYil" class="form-control" value="@DateTime.Now.Year" required />
+							<input type="number" name="akademikYil" class="form-control" value="@(ViewBag.AktifAkademikYil ?? DateTime.Now.Year)" required />
 						</div>
 						<div class="col-md-3 mb-3">
 							<label class="form-label">Dönem</label>

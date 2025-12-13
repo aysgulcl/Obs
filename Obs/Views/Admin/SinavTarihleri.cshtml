@@ -1,0 +1,355 @@
+@{
+	ViewData["Title"] = "Sınav Tarihi Yönetimi";
+	Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+		}
+
+		.container {
+			max-width: 1400px;
+			margin: 0 auto;
+			background-color: white;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+		}
+
+		.header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 30px;
+			padding-bottom: 20px;
+			border-bottom: 2px solid #ff66b2;
+		}
+
+		.header h1 {
+			color: #333;
+			margin: 0;
+		}
+
+		.back-btn {
+			background-color: #ff66b2;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+		}
+
+		.back-btn:hover {
+			background-color: #ff3385;
+			color: white;
+		}
+
+		.semester-info {
+			background-color: #fff3f8;
+			padding: 15px;
+			border-radius: 8px;
+			margin-bottom: 30px;
+			border-left: 4px solid #ff66b2;
+		}
+
+		.table {
+			margin-top: 20px;
+		}
+
+		.table thead {
+			background-color: #ff66b2;
+			color: white;
+		}
+
+		.table th {
+			border: none;
+			padding: 15px;
+			font-weight: 600;
+		}
+
+		.table td {
+			padding: 15px;
+			vertical-align: middle;
+		}
+
+		.form-control, .form-select {
+			border: 2px solid #ffccf2;
+			border-radius: 5px;
+			padding: 8px 12px;
+		}
+
+		.form-control:focus, .form-select:focus {
+			border-color: #ff66b2;
+			box-shadow: 0 0 5px rgba(255, 102, 178, 0.5);
+			outline: none;
+		}
+
+		.btn {
+			border-radius: 5px;
+			padding: 8px 15px;
+			font-weight: 500;
+			border: none;
+		}
+
+		.btn-primary {
+			background-color: #ff66b2;
+			color: white;
+		}
+
+		.btn-primary:hover {
+			background-color: #ff3385;
+		}
+
+		.btn-danger {
+			background-color: #ff3366;
+			color: white;
+		}
+
+		.btn-danger:hover {
+			background-color: #ff0044;
+		}
+
+		.badge {
+			padding: 6px 12px;
+			border-radius: 20px;
+			font-weight: 500;
+		}
+
+		.badge-vize {
+			background-color: #4CAF50;
+			color: white;
+		}
+
+		.badge-final {
+			background-color: #f44336;
+			color: white;
+		}
+
+		.no-exam {
+			color: #999;
+			font-style: italic;
+		}
+
+		.exam-date {
+			font-weight: 600;
+			color: #333;
+		}
+
+		.modal-content {
+			border-radius: 10px;
+		}
+
+		.modal-header {
+			background-color: #ff66b2;
+			color: white;
+			border-radius: 10px 10px 0 0;
+		}
+	</style>
+</head>
+<body>
+	<div class="container">
+		<div class="header">
+			<h1>📅 Sınav Tarihi Yönetimi</h1>
+			<a href="@Url.Action("Index", "Admin")" class="back-btn">← Ana Sayfa</a>
+		</div>
+
+		@if (TempData["Success"] != null)
+		{
+			<div class="alert alert-success alert-dismissible fade show" role="alert">
+				@TempData["Success"]
+				<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+			</div>
+		}
+
+		@if (TempData["Error"] != null)
+		{
+			<div class="alert alert-danger alert-dismissible fade show" role="alert">
+				@TempData["Error"]
+				<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+			</div>
+		}
+
+		<div class="semester-info">
+			<h5 style="margin: 0; color: #333;">
+				@ViewBag.AktifYil - @ViewBag.AktifDonem Dönemi
+			</h5>
+		</div>
+
+		@if (ViewBag.DersSinavTarihleri != null)
+		{
+			var dersSinavTarihleri = ViewBag.DersSinavTarihleri as IEnumerable<dynamic>;
+			@if (dersSinavTarihleri != null && dersSinavTarihleri.Any())
+			{
+				<div class="table-responsive">
+					<table class="table table-striped">
+						<thead>
+							<tr>
+								<th>Ders Adı</th>
+								<th>Sınıf</th>
+								<th>Vize Tarihi</th>
+								<th>Final Tarihi</th>
+								<th style="width: 200px;">İşlemler</th>
+							</tr>
+						</thead>
+						<tbody>
+							@foreach (var item in dersSinavTarihleri)
+							{
+							<tr>
+								<td><strong>@item.Ders.DersAdi</strong></td>
+								<td>@item.Ders.Sinif</td>
+								<td>
+									@if (item.VizeTarihi != null)
+									{
+										<div class="exam-date">@(((DateTime)item.VizeTarihi.Tarih).ToString("dd.MM.yyyy"))</div>
+										@if (!string.IsNullOrEmpty(item.VizeTarihi.Saat))
+										{
+											<div style="font-size: 0.85rem; color: #666;">@item.VizeTarihi.Saat</div>
+										}
+										@if (!string.IsNullOrEmpty(item.VizeTarihi.Salon))
+										{
+											<div style="font-size: 0.85rem; color: #666;">Salon: @item.VizeTarihi.Salon</div>
+										}
+									}
+									else
+									{
+										<span class="no-exam">Belirlenmedi</span>
+									}
+								</td>
+								<td>
+									@if (item.FinalTarihi != null)
+									{
+										<div class="exam-date">@(((DateTime)item.FinalTarihi.Tarih).ToString("dd.MM.yyyy"))</div>
+										@if (!string.IsNullOrEmpty(item.FinalTarihi.Saat))
+										{
+											<div style="font-size: 0.85rem; color: #666;">@item.FinalTarihi.Saat</div>
+										}
+										@if (!string.IsNullOrEmpty(item.FinalTarihi.Salon))
+										{
+											<div style="font-size: 0.85rem; color: #666;">Salon: @item.FinalTarihi.Salon</div>
+										}
+									}
+									else
+									{
+										<span class="no-exam">Belirlenmedi</span>
+									}
+								</td>
+								<td>
+									<button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#sinavModal_@item.Ders.Id" style="margin-bottom: 5px; width: 100%;">
+										Tarih Ekle/Düzenle
+									</button>
+								</td>
+							</tr>
+
+							<!-- Modal for Vize -->
+							<div class="modal fade" id="sinavModal_@item.Ders.Id" tabindex="-1" aria-labelledby="sinavModalLabel_@item.Ders.Id" aria-hidden="true">
+								<div class="modal-dialog">
+									<div class="modal-content">
+										<div class="modal-header">
+											<h5 class="modal-title" id="sinavModalLabel_@item.Ders.Id">@item.Ders.DersAdi - Sınav Tarihi Ekle/Düzenle</h5>
+											<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+										</div>
+										<div class="modal-body">
+											<form asp-action="SinavTarihiEkle" method="post">
+												@Html.AntiForgeryToken()
+												<input type="hidden" name="dersProgramiId" value="@item.Ders.Id" />
+
+												<div class="mb-3">
+													<label class="form-label"><strong>Vize Tarihi</strong></label>
+													<input type="date" name="tarih" class="form-control" value="@(item.VizeTarihi != null ? ((DateTime)item.VizeTarihi.Tarih).ToString("yyyy-MM-dd") : "")" />
+													<input type="hidden" name="sinavTipi" value="Vize" />
+													<div class="row mt-2">
+														<div class="col-6">
+															<input type="time" name="saat" class="form-control" placeholder="Saat" value="@(item.VizeTarihi?.Saat ?? "")" />
+														</div>
+														<div class="col-6">
+															<input type="text" name="salon" class="form-control" placeholder="Salon" value="@(item.VizeTarihi?.Salon ?? "")" />
+														</div>
+													</div>
+													<textarea name="aciklama" class="form-control mt-2" placeholder="Açıklama (opsiyonel)">@(item.VizeTarihi?.Aciklama ?? "")</textarea>
+													<button type="submit" class="btn btn-primary mt-2 w-100">Vize Tarihini Kaydet</button>
+												</div>
+											</form>
+
+											<hr />
+
+											<form asp-action="SinavTarihiEkle" method="post">
+												@Html.AntiForgeryToken()
+												<input type="hidden" name="dersProgramiId" value="@item.Ders.Id" />
+
+												<div class="mb-3">
+													<label class="form-label"><strong>Final Tarihi</strong></label>
+													<input type="date" name="tarih" class="form-control" value="@(item.FinalTarihi != null ? ((DateTime)item.FinalTarihi.Tarih).ToString("yyyy-MM-dd") : "")" />
+													<input type="hidden" name="sinavTipi" value="Final" />
+													<div class="row mt-2">
+														<div class="col-6">
+															<input type="time" name="saat" class="form-control" placeholder="Saat" value="@(item.FinalTarihi?.Saat ?? "")" />
+														</div>
+														<div class="col-6">
+															<input type="text" name="salon" class="form-control" placeholder="Salon" value="@(item.FinalTarihi?.Salon ?? "")" />
+														</div>
+													</div>
+													<textarea name="aciklama" class="form-control mt-2" placeholder="Açıklama (opsiyonel)">@(item.FinalTarihi?.Aciklama ?? "")</textarea>
+													<button type="submit" class="btn btn-primary mt-2 w-100">Final Tarihini Kaydet</button>
+												</div>
+											</form>
+
+											@if (item.VizeTarihi != null)
+											{
+												<form asp-action="SinavTarihiSil" method="post" style="margin-top: 10px;">
+													@Html.AntiForgeryToken()
+													<input type="hidden" name="id" value="@item.VizeTarihi.Id" />
+													<button type="submit" class="btn btn-sm btn-danger w-100" onclick="return confirm('Vize tarihini silmek istediğinizden emin misiniz?');">
+														Vize Tarihini Sil
+													</button>
+												</form>
+											}
+
+											@if (item.FinalTarihi != null)
+											{
+												<form asp-action="SinavTarihiSil" method="post" style="margin-top: 10px;">
+													@Html.AntiForgeryToken()
+													<input type="hidden" name="id" value="@item.FinalTarihi.Id" />
+													<button type="submit" class="btn btn-sm btn-danger w-100" onclick="return confirm('Final tarihini silmek istediğinizden emin misiniz?');">
+														Final Tarihini Sil
+													</button>
+												</form>
+											}
+										</div>
+									</div>
+								</div>
+							</div>
+						}
+					</tbody>
+				</table>
+			</div>
+			}
+			else
+			{
+				<div style="text-align: center; padding: 40px; color: #999;">
+					<p style="font-size: 1.2rem;">Bu dönem için ders bulunamadı.</p>
+				</div>
+			}
+		}
+		else
+		{
+			<div style="text-align: center; padding: 40px; color: #999;">
+				<p style="font-size: 1.2rem;">Bu dönem için ders bulunamadı.</p>
+			</div>
+		}
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+

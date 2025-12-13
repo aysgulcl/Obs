@@ -6,6 +6,7 @@
 @{
 	var mufredat = ViewBag.Mufredat as Dictionary<string, List<MufredatDersi>> ?? new Dictionary<string, List<MufredatDersi>>();
 	var toplamKrediler = ViewBag.ToplamKredi as Dictionary<string, int> ?? new Dictionary<string, int>();
+	var secmeliDersSecenekleri = ViewBag.SecmeliDersSecenekleri as Dictionary<string, List<string>> ?? new Dictionary<string, List<string>>();
 	var sinifSirasi = new List<string> { "1. Sınıf", "2. Sınıf", "3. Sınıf", "4. Sınıf" };
 }
 
@@ -201,10 +202,49 @@
 							<tbody>
 								@foreach (var ders in dersler)
 								{
+									var isSecmeli = ders.DersAdi.StartsWith("Seçmeli Ders");
+									var secenekler = isSecmeli && secmeliDersSecenekleri.ContainsKey(ders.DersAdi) 
+										? secmeliDersSecenekleri[ders.DersAdi] 
+										: null;
+									
 									<tr>
-										<td>@ders.DersAdi</td>
+										<td>
+											<div>
+												@if (secenekler != null && secenekler.Any())
+												{
+													<div style="background-color: #fff5fc; padding: 12px; border-radius: 8px; border: 2px solid #ff66b2; margin-bottom: 4px;">
+														<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+															<strong style="color: #c2185b; font-size: 1rem;">@ders.DersAdi</strong>
+															<span class="badge-credit" style="background-color: #ffd6eb; color: #c2185b; margin-left: 10px;">@ders.Kredi</span>
+														</div>
+														<small style="color: #666; display: block; margin-bottom: 10px; font-style: italic;">
+															(Birinden biri seçilmek zorunda)
+														</small>
+														<div style="margin-top: 8px; padding-left: 15px;">
+															@foreach (var secenek in secenekler)
+															{
+																<div style="color: #333; font-size: 0.95rem; margin-bottom: 6px; padding: 8px; background-color: #fff; border-left: 3px solid #ff99cc; border-radius: 4px;">
+																	<strong>• @secenek</strong>
+																</div>
+															}
+														</div>
+													</div>
+												}
+												else
+												{
+													<strong>@ders.DersAdi</strong>
+												}
+											</div>
+										</td>
 										<td class="text-center">
-											<span class="badge-credit">@ders.Kredi</span>
+											@if (secenekler == null || !secenekler.Any())
+											{
+												<span class="badge-credit">@ders.Kredi</span>
+											}
+											else
+											{
+												<span style="color: #999; font-size: 0.85rem;">-</span>
+											}
 										</td>
 									</tr>
 								}

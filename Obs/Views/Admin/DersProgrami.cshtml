@@ -189,6 +189,23 @@
 			<div class="alert alert-danger">@TempData["Error"]</div>
 		}
 
+		<!-- Hızlı Ekleme Butonu -->
+		<div class="card mb-3" style="background-color: #fff3cd; border-left: 4px solid #ffc107;">
+			<div class="card-body">
+				<div class="d-flex justify-content-between align-items-center">
+					<div>
+						<strong>⚠️ Önemli:</strong> 1. ve 2. sınıf dersleri eksik görünüyorsa, aşağıdaki butona tıklayarak ekleyebilirsiniz.
+					</div>
+					<form asp-action="EkleBirVeIkiSinifDersleri" method="post" style="display: inline;">
+						@Html.AntiForgeryToken()
+						<button type="submit" class="btn btn-warning">
+							📚 1. ve 2. Sınıf Derslerini Ekle
+						</button>
+					</form>
+				</div>
+			</div>
+		</div>
+
 		<!-- Ders Programı Ekleme Formu -->
 		<div class="card">
 			<div class="card-header">
@@ -215,25 +232,20 @@
 						</div>
 						<div class="col-md-3">
 							<label class="form-label">Dönem *</label>
-							<select name="Donem" class="form-control" required>
-								<option value="">Seçiniz...</option>
-								<option value="1">Güz Dönemi</option>
-								<option value="2">Bahar Dönemi</option>
-							</select>
-						</div>
-						<div class="col-md-3">
-							<label class="form-label">Öğretmen *</label>
-							<select name="OgretmenId" class="form-control" required>
-								<option value="">Seçiniz...</option>
-								@if (ViewBag.Ogretmenler != null)
+							<select name="Donem" id="donemSelect" class="form-control" required onchange="updateDersler()">
+								@if (ViewBag.AktifDonem == 1)
 								{
-									@foreach (var ogretmen in (List<ApplicationUser>)ViewBag.Ogretmenler)
-									{
-										<option value="@ogretmen.Id">@ogretmen.Email</option>
-									}
+									<option value="1" selected>Güz Dönemi</option>
+									<option value="2">Bahar Dönemi</option>
+								}
+								else
+								{
+									<option value="1">Güz Dönemi</option>
+									<option value="2" selected>Bahar Dönemi</option>
 								}
 							</select>
 						</div>
+						<!-- Öğretmen seçimi kaldırıldı - Sınıfa göre otomatik atanacak -->
 						<div class="col-md-3">
 							<label class="form-label">Ders *</label>
 							<select name="DersAdi" id="dersSelect" class="form-control" required>
@@ -242,7 +254,7 @@
 						</div>
 						<div class="col-md-3">
 							<div class="form-check mt-4 pt-2">
-								<input class="form-check-input" type="checkbox" name="IsSecmeli" id="isSecmeliCheckbox" value="true" />
+								<input class="form-check-input" type="checkbox" name="IsSecmeli" id="isSecmeliCheckbox" value="true" onchange="updateKontenjanVisibility();" />
 								<label class="form-check-label" for="isSecmeliCheckbox">
 									Seçmeli Ders
 								</label>
@@ -281,10 +293,12 @@
 						<div class="col-md-3">
 							<label class="form-label">Kredi *</label>
 							<input type="number" name="Kredi" id="krediInput" class="form-control" min="1" max="10" value="3" required readonly />
+							<small class="text-muted">Kredi bilgisi otomatik olarak belirlenir ve değiştirilemez.</small>
 						</div>
-						<div class="col-md-3">
+						<div class="col-md-3" id="kontenjanDiv" style="display: none;">
 							<label class="form-label">Kontenjan *</label>
-							<input type="number" name="Kontenjan" class="form-control" min="1" max="200" value="30" required />
+							<input type="number" name="Kontenjan" id="kontenjanInput" class="form-control" min="1" max="200" value="30" />
+							<small class="text-muted">Sadece seçmeli dersler için kontenjan gereklidir.</small>
 						</div>
 						<div class="col-md-12">
 							<button type="submit" class="btn btn-pink">Ders Programı Ekle</button>
@@ -296,8 +310,22 @@
 
 		<!-- Ders Programı Görünümü -->
 		<div class="card">
-			<div class="card-header">
+			<div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
 				<h5 class="mb-0">Haftalık Ders Programı Görünümü</h5>
+				<div style="display: flex; gap: 10px; flex-wrap: wrap;">
+					<form asp-action="BirinciSinifHaricDersProgramlariniSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️ UYARI: 1. sınıf hariç tüm sınıfların (2., 3., 4. sınıf) ders programlarını silmek istediğinizden emin misiniz?\n\nBu işlem:\n- 2., 3., 4. sınıfların tüm ders programlarını silecek\n- Bu derslere kayıtlı öğrenci kayıtlarını silecek\n- Bu derslere ait sınav tarihlerini silecek\n\nBu işlem geri alınamaz!');">
+						@Html.AntiForgeryToken()
+						<button type="submit" class="btn btn-warning btn-sm">
+							🗑️ 1. Sınıf Hariç Tüm Ders Programlarını Sil
+						</button>
+					</form>
+					<form asp-action="TumDersProgramlariniSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️⚠️ ÇOK CİDDİ UYARI: TÜM ders programlarını (1., 2., 3., 4. sınıf dahil) kalıcı olarak silmek istediğinizden emin misiniz?\n\nBu işlem:\n- TÜM sınıfların (1., 2., 3., 4. sınıf) tüm ders programlarını silecek\n- Bu derslere kayıtlı TÜM öğrenci kayıtlarını silecek\n- Bu derslere ait TÜM sınav tarihlerini silecek\n\nBu işlem GERİ ALINAMAZ ve KALICI olarak silinecektir!');">
+						@Html.AntiForgeryToken()
+						<button type="submit" class="btn btn-danger btn-sm">
+							🔥 TÜM Ders Programlarını Kalıcı Olarak Sil
+						</button>
+					</form>
+				</div>
 			</div>
 			<div class="card-body">
 				@{
@@ -348,10 +376,18 @@
 					</div>
 
 					<!-- Tüm programlar (gizli, JavaScript için) -->
+					<!-- Sadece gün ve saat bilgisi olan (programlanmış) dersleri göster -->
 					<div id="allPrograms" style="display: none;">
 						@foreach (var bolum in bolumler)
 						{
-							var bolumProgramlari = dersProgramlari.Where(d => d.Bolum == bolum).ToList();
+							// Sadece gün ve saat bilgisi olan dersleri filtrele
+							var bolumProgramlari = dersProgramlari
+								.Where(d => d.Bolum == bolum && 
+								           !string.IsNullOrEmpty(d.Gun) && 
+								           !string.IsNullOrEmpty(d.Saat) &&
+								           d.Gun.Trim() != "" && 
+								           d.Saat.Trim() != "")
+								.ToList();
 							var siniflar = bolumProgramlari.Select(d => d.Sinif).Distinct().OrderBy(s => s).ToList();
 							
 							@foreach (var sinif in siniflar)
@@ -371,7 +407,8 @@
 											 data-donem="@program.Donem"
 											 data-kontenjan="@program.Kontenjan"
 											 data-kredi="@program.Kredi"
-											 data-is-secmeli="@program.IsSecmeli.ToString().ToLower()">
+											 data-is-secmeli="@program.IsSecmeli.ToString().ToLower()"
+											 data-secmeli-grup-id="@(program.SecmeliGrupId?.ToString() ?? "")">
 										</div>
 									}
 								</div>
@@ -395,55 +432,83 @@
 				'2': 'Bahar Dönemi'
 			};
 			
-			// Sınıfa göre ders listesi + kredi (müfredat panelindeki derslerle eşleşmeli)
+			// Aktif dönem (sistem tarihine göre)
+			var aktifDonem = @(ViewBag.AktifDonem ?? 1);
+
+			// Sınıfa göre ders listesi + kredi + dönem (müfredat panelindeki derslerle eşleşmeli)
 			var sinifDersleri = {
-				"1. Sınıf": [
-					{ ad: "Matematik I", kredi: 5 },
-					{ ad: "Fizik I", kredi: 4 },
-					{ ad: "Bilgisayar Bilimlerine Giriş", kredi: 3 },
-					{ ad: "Programlamaya Giriş", kredi: 4 },
-					{ ad: "Türk Dili I", kredi: 2 },
-					{ ad: "İngilizce I", kredi: 2 },
-					{ ad: "Atatürk İlkeleri ve İnkılap Tarihi I", kredi: 2 },
-					{ ad: "Temel Elektronik", kredi: 3 }
-				],
-				"2. Sınıf": [
-					{ ad: "Matematik II", kredi: 5 },
-					{ ad: "Fizik II", kredi: 4 },
-					{ ad: "Veri Yapıları", kredi: 4 },
-					{ ad: "Nesne Yönelimli Programlama", kredi: 4 },
-					{ ad: "Algoritmalar", kredi: 3 },
-					{ ad: "Lineer Cebir", kredi: 3 },
-					{ ad: "Türk Dili II", kredi: 2 },
-					{ ad: "İngilizce II", kredi: 2 }
-				],
-				"3. Sınıf": [
-					{ ad: "Veritabanı Sistemleri", kredi: 4 },
-					{ ad: "İşletim Sistemleri", kredi: 4 },
-					{ ad: "Bilgisayar Ağları", kredi: 4 },
-					{ ad: "Yazılım Mühendisliği", kredi: 3 },
-					{ ad: "Staj I", kredi: 2 },
-					{ ad: "Olasılık ve İstatistik", kredi: 4 },
-					{ ad: "Web Programlama", kredi: 3 },
-					{ ad: "Mobil Programlama", kredi: 3 },
-					{ ad: "Bilgisayar Grafikleri", kredi: 3 },
-					{ ad: "Yapay Zeka Temelleri", kredi: 3 },
-					{ ad: "Veri Madenciliği", kredi: 3 },
-					{ ad: "İnsan Bilgisayar Etkileşimi", kredi: 3 }
-				],
-				"4. Sınıf": [
-					{ ad: "Bitirme Projesi", kredi: 6 },
-					{ ad: "Yapay Zeka", kredi: 4 },
-					{ ad: "Makine Öğrenmesi", kredi: 4 },
-					{ ad: "Staj II", kredi: 2 },
-					{ ad: "Yazılım Proje Yönetimi", kredi: 5 },
-					{ ad: "Bilgi Güvenliği", kredi: 3 },
-					{ ad: "Dağıtık Sistemler", kredi: 3 },
-					{ ad: "Seçmeli I", kredi: 3 },
-					{ ad: "Seçmeli II", kredi: 3 },
-					{ ad: "Seçmeli III", kredi: 3 },
-					{ ad: "Seçmeli IV", kredi: 3 }
-				]
+				"1. Sınıf": {
+					"1": [ // Güz Dönemi (1. Yarıyıl)
+						{ ad: "Yabancı Dil I", kredi: 2 },
+						{ ad: "Matematik I", kredi: 6 },
+						{ ad: "Fizik I", kredi: 6 },
+						{ ad: "Kimya", kredi: 6 },
+						{ ad: "Bilgisayar Mühendisliğine Giriş", kredi: 2 },
+						{ ad: "Programlamaya Giriş", kredi: 6 },
+						{ ad: "Bilişim Teknolojilerine Giriş", kredi: 2 }
+					],
+					"2": [ // Bahar Dönemi (2. Yarıyıl)
+						{ ad: "Yabancı Dil II", kredi: 2 },
+						{ ad: "Matematik II", kredi: 6 },
+						{ ad: "Fizik II", kredi: 6 },
+						{ ad: "Ayrık Matematik", kredi: 5 },
+						{ ad: "Lineer Cebir", kredi: 5 },
+						{ ad: "Nesneye Yönelik Programlama", kredi: 6 }
+					]
+				},
+				"2. Sınıf": {
+					"1": [ // Güz Dönemi (3. Yarıyıl)
+						{ ad: "Türk Dili I", kredi: 2 },
+						{ ad: "Atatürk İlkeleri ve İnkılap Tarihi I", kredi: 2 },
+						{ ad: "Diferansiyel Denklemler", kredi: 5 },
+						{ ad: "Sayısal Tasarım", kredi: 6 },
+						{ ad: "Veri Yapıları ve Algoritmalar", kredi: 5 },
+						{ ad: "Görsel Programlama", kredi: 5 },
+						{ ad: "Programlama Dilleri", kredi: 5 }
+					],
+					"2": [ // Bahar Dönemi (4. Yarıyıl)
+						{ ad: "Türk Dili II", kredi: 2 },
+						{ ad: "Atatürk İlkeleri ve İnkılap Tarihi II", kredi: 2 },
+						{ ad: "Olasılık ve İstatistik", kredi: 4 },
+						{ ad: "Bilgisayar Organizasyonu ve Tasarımı", kredi: 5 },
+						{ ad: "Otomata Teorisi", kredi: 4 },
+						{ ad: "Web Programlama", kredi: 4 },
+						{ ad: "Elektronik Devreler", kredi: 5 },
+						{ ad: "Sinyaller ve Sistemler", kredi: 4 }
+					]
+				},
+				"3. Sınıf": {
+					"1": [ // Güz Dönemi (5. Yarıyıl)
+						{ ad: "İşletim Sistemleri", kredi: 5 },
+						{ ad: "Yazılım Mühendisliği", kredi: 5 },
+						{ ad: "Mikrodenetleyiciler", kredi: 6 },
+						{ ad: "Veri Tabanı Yönetim Sistemleri", kredi: 5 },
+						{ ad: "Seçmeli Ders I", kredi: 3 },
+						{ ad: "Seçmeli Ders II", kredi: 3 },
+						{ ad: "Üniversite Seçmeli Ders I", kredi: 3 }
+					],
+					"2": [ // Bahar Dönemi (6. Yarıyıl)
+						{ ad: "Algoritmaların Tasarımı ve Analizi", kredi: 5 },
+						{ ad: "Bilgisayar Ağları", kredi: 6 },
+						{ ad: "Paralel Programlamaya Giriş", kredi: 5 },
+						{ ad: "Kontrol Sistemleri", kredi: 5 },
+						{ ad: "Seçmeli Ders III", kredi: 3 },
+						{ ad: "Seçmeli Ders IV", kredi: 3 },
+						{ ad: "Üniversite Seçmeli Ders II", kredi: 3 }
+					]
+				},
+				"4. Sınıf": {
+					"1": [ // Güz Dönemi (7. Yarıyıl)
+						{ ad: "İş Sağlığı ve Güvenliği I", kredi: 2 },
+						{ ad: "Seçmeli Tasarım I", kredi: 5 },
+						{ ad: "Mobil Programlama", kredi: 6 },
+						{ ad: "Bilgisayar Grafiği", kredi: 5 },
+						{ ad: "Mühendislik Ekonomisine Giriş", kredi: 3 },
+						{ ad: "Seçmeli Ders V", kredi: 3 },
+						{ ad: "Seçmeli Ders VI", kredi: 3 },
+						{ ad: "Üniversite Seçmeli Ders III", kredi: 3 }
+					]
+				}
 			};
 
 			// Anti-forgery token'ı al
@@ -452,15 +517,19 @@
 				return tokenInput ? tokenInput.value : '';
 			}
 
-			// Sınıf değiştiğinde dersleri güncelle
+			// Sınıf veya dönem değiştiğinde dersleri güncelle
 			// updateDersler (form)
 			function updateDersler() {
 				var sinifSelect = document.getElementById('sinifSelect');
+				var donemSelect = document.getElementById('donemSelect');
 				var dersSelect = document.getElementById('dersSelect');
 				var krediInput = document.getElementById('krediInput');
 				var secmeliCheckbox = document.getElementById('isSecmeliCheckbox');
 				var secmeliUyari = document.getElementById('secmeliUyari');
-				var selectedSinif = sinifSelect.value;
+				var kontenjanDiv = document.getElementById('kontenjanDiv');
+				var kontenjanInput = document.getElementById('kontenjanInput');
+				var selectedSinif = sinifSelect ? sinifSelect.value : '';
+				var selectedDonem = donemSelect ? donemSelect.value : aktifDonem.toString();
 
 				dersSelect.innerHTML = '<option value="">Seçiniz...</option>';
 				if (krediInput) {
@@ -473,18 +542,26 @@
 						secmeliCheckbox.disabled = true;
 						secmeliCheckbox.checked = false;
 						secmeliUyari.style.display = 'block';
+						// Zorunlu dersler için kontenjan gizle
+						if (kontenjanDiv) kontenjanDiv.style.display = 'none';
+						if (kontenjanInput) kontenjanInput.removeAttribute('required');
 					} else if (selectedSinif === "3. Sınıf" || selectedSinif === "4. Sınıf") {
 						secmeliCheckbox.disabled = false;
 						secmeliUyari.style.display = 'none';
+						// Kontenjan görünürlüğünü seçmeli checkbox'a göre ayarla
+						updateKontenjanVisibility();
 					} else {
 						secmeliCheckbox.disabled = true;
 						secmeliCheckbox.checked = false;
 						secmeliUyari.style.display = 'none';
+						if (kontenjanDiv) kontenjanDiv.style.display = 'none';
+						if (kontenjanInput) kontenjanInput.removeAttribute('required');
 					}
 				}
 
-				if (selectedSinif && sinifDersleri[selectedSinif]) {
-					sinifDersleri[selectedSinif].forEach(function(ders) {
+				// Sınıfa ve döneme göre dersleri ekle
+				if (selectedSinif && selectedDonem && sinifDersleri[selectedSinif] && sinifDersleri[selectedSinif][selectedDonem]) {
+					sinifDersleri[selectedSinif][selectedDonem].forEach(function(ders) {
 						var option = document.createElement('option');
 						option.value = ders.ad;
 						option.textContent = ders.ad + ' (' + ders.kredi + ' kredi)';
@@ -494,22 +571,65 @@
 				}
 
 				setKrediFromSelection();
+				
+				// Seçmeli ders seçildiyse kredi input'unu readonly yap ve 3 yap
+				if (secmeliCheckbox && secmeliCheckbox.checked && krediInput) {
+					krediInput.value = 3;
+					krediInput.setAttribute('readonly', 'readonly');
+				}
+			}
+
+			// Kontenjan görünürlüğünü güncelle
+			function updateKontenjanVisibility() {
+				var secmeliCheckbox = document.getElementById('isSecmeliCheckbox');
+				var kontenjanDiv = document.getElementById('kontenjanDiv');
+				var kontenjanInput = document.getElementById('kontenjanInput');
+				var krediInput = document.getElementById('krediInput');
+				
+				if (secmeliCheckbox && kontenjanDiv && kontenjanInput) {
+					if (secmeliCheckbox.checked) {
+						kontenjanDiv.style.display = 'block';
+						kontenjanInput.setAttribute('required', 'required');
+						// Seçmeli dersler için kredi her zaman 3 olmalı
+						if (krediInput) {
+							krediInput.value = 3;
+							krediInput.setAttribute('readonly', 'readonly');
+						}
+					} else {
+						kontenjanDiv.style.display = 'none';
+						kontenjanInput.removeAttribute('required');
+						// Zorunlu dersler için kredi readonly kalır ama değer seçilen derse göre güncellenir
+						if (krediInput) {
+							krediInput.setAttribute('readonly', 'readonly');
+							setKrediFromSelection();
+						}
+					}
+				}
 			}
 
 			function setKrediFromSelection() {
 				var sinifSelect = document.getElementById('sinifSelect');
+				var donemSelect = document.getElementById('donemSelect');
 				var dersSelect = document.getElementById('dersSelect');
 				var krediInput = document.getElementById('krediInput');
+				var secmeliCheckbox = document.getElementById('isSecmeliCheckbox');
 
-				if (!sinifSelect || !dersSelect || !krediInput) {
+				if (!sinifSelect || !donemSelect || !dersSelect || !krediInput) {
+					return;
+				}
+
+				// Eğer seçmeli ders seçilmişse, kredi her zaman 3 olmalı
+				if (secmeliCheckbox && secmeliCheckbox.checked) {
+					krediInput.value = 3;
 					return;
 				}
 
 				var selectedSinif = sinifSelect.value;
+				var selectedDonem = donemSelect.value || aktifDonem.toString();
 				var selectedDers = dersSelect.value;
 
-				if (selectedSinif && selectedDers && sinifDersleri[selectedSinif]) {
-					var dersObj = sinifDersleri[selectedSinif].find(function (d) { return d.ad === selectedDers; });
+				if (selectedSinif && selectedDonem && selectedDers && sinifDersleri[selectedSinif] && sinifDersleri[selectedSinif][selectedDonem]) {
+					var dersObj = sinifDersleri[selectedSinif][selectedDonem].find(function (d) { return d.ad === selectedDers; });
 					if (dersObj) {
 						krediInput.value = dersObj.kredi;
 						return;
@@ -521,10 +641,20 @@
 
 			function showSchedule() {
 				var selectedBolum = aktifBolum;
-				var selectedSinif = document.getElementById('sinifFilter').value;
-				var selectedDonem = document.getElementById('donemFilter').value;
+				var sinifFilter = document.getElementById('sinifFilter');
+				var donemFilter = document.getElementById('donemFilter');
+				var selectedSinif = sinifFilter ? sinifFilter.value : '';
+				var selectedDonem = donemFilter ? donemFilter.value : '';
 				var display = document.getElementById('scheduleDisplay');
 				var content = document.getElementById('scheduleContent');
+				
+				// Eğer filtre seçilmemişse, aktif dönemi varsayılan olarak göster
+				if (!selectedDonem) {
+					selectedDonem = aktifDonem.toString();
+					if (donemFilter) {
+						donemFilter.value = aktifDonem.toString();
+					}
+				}
 
 				// Seçilen bölüm ve sınıfa göre programları filtrele
 				var programData = document.querySelectorAll('.program-data');
@@ -542,21 +672,30 @@
 
 						dersItems.forEach(function(item) {
 							var dersDonem = item.getAttribute('data-donem');
+							var dersGun = item.getAttribute('data-gun');
+							var dersSaat = item.getAttribute('data-saat');
+							
+							// Sadece gün ve saat bilgisi olan dersleri göster (admin tarafından programlanmış olanlar)
+							if (!dersGun || !dersSaat || dersGun.trim() === '' || dersSaat.trim() === '') {
+								return;
+							}
+							
 							if (selectedDonem && dersDonem !== selectedDonem) {
 								return;
 							}
 
 							matchingItems.push({
 								id: item.getAttribute('data-id'),
-								gun: item.getAttribute('data-gun'),
-								saat: item.getAttribute('data-saat'),
+								gun: dersGun,
+								saat: dersSaat,
 								ders: item.getAttribute('data-ders'),
 								ogretmen: item.getAttribute('data-ogretmen'),
 								sinif: item.getAttribute('data-sinif'),
 								donem: dersDonem,
 								kontenjan: item.getAttribute('data-kontenjan'),
 								kredi: item.getAttribute('data-kredi'),
-								isSecmeli: item.getAttribute('data-is-secmeli') === 'true'
+								isSecmeli: item.getAttribute('data-is-secmeli') === 'true',
+								secmeliGrupId: item.getAttribute('data-secmeli-grup-id')
 							});
 						});
 
@@ -570,10 +709,23 @@
 					}
 				});
 
+				// Eğer hiç ders programı yoksa mesaj göster
 				if (Object.keys(filteredPrograms).length === 0) {
 					content.innerHTML = '<p class="text-muted text-center py-4">Seçilen kriterlere göre ders programı bulunamadı.</p>';
 					display.style.display = 'block';
 					return;
+				}
+				
+				// Sadece ders programı girilmiş olan sınıfları göster
+				// Eğer sınıf filtresi seçilmemişse, sadece ders programı olan sınıfları göster
+				if (!selectedSinif) {
+					// Tüm sınıfları kontrol et ve sadece ders programı olanları göster
+					var siniflarWithPrograms = Object.keys(filteredPrograms);
+					if (siniflarWithPrograms.length === 0) {
+						content.innerHTML = '<p class="text-muted text-center py-4">Henüz ders programı eklenmemiş.</p>';
+						display.style.display = 'block';
+						return;
+					}
 				}
 
 				// Tablo oluştur
@@ -612,20 +764,24 @@
 							var ders = programs.find(function(p) { return p.gun === gun && p.saat === saat; });
 							
 							if (ders) {
+								var grupBilgisi = '';
+								if (ders.isSecmeli && ders.secmeliGrupId && ders.secmeliGrupId !== '') {
+									grupBilgisi = ' (Grup ' + ders.secmeliGrupId + ')';
+								}
 								html += '<td style="padding: 5px; border: 1px solid #ffccf2; background-color: #ffffff; vertical-align: top; font-size: 0.7rem;">';
-								html += '<div style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); padding: 6px; border-radius: 3px; margin-bottom: 3px;">';
-								html += '<div style="font-weight: bold; color: #333; margin-bottom: 2px; font-size: 0.7rem;">' + ders.ders + '</div>';
-								html += '<div style="font-size: 0.65rem; color: #666;">' + ders.ogretmen + '</div>';
-								html += '<div style="margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap;">';
+								html += '<div style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); padding: 8px; border-radius: 5px; margin-bottom: 5px;">';
+								html += '<div style="font-weight: bold; color: #333; margin-bottom: 3px; font-size: 0.75rem;">' + ders.ders + grupBilgisi + '</div>';
+								html += '<div style="font-size: 0.7rem; color: #666; margin-bottom: 4px;">' + ders.ogretmen + '</div>';
+								html += '<div style="margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px;">';
 								html += '<span class="schedule-badge ' + (ders.isSecmeli ? 'badge-secmeli' : 'badge-zorunlu') + '">' + (ders.isSecmeli ? 'Seçmeli' : 'Zorunlu') + '</span>';
 								html += '<span class="schedule-badge badge-donem">' + (donemEtiketleri[ders.donem] || 'Dönem Bilgisi Yok') + '</span>';
 								html += '</div>';
-								html += '<div class="schedule-meta">Kredi: ' + (ders.kredi || 0) + ' | Kontenjan: ' + (ders.kontenjan || 0) + '</div>';
+								html += '<div class="schedule-meta" style="font-size: 0.65rem; color: #555;">Kredi: ' + (ders.kredi || 0) + ' | Kontenjan: ' + (ders.kontenjan || 0) + '</div>';
 								html += '</div>';
-								html += '<form action="/Admin/DersProgramiSil" method="post" style="margin-top: 3px;" onsubmit="return confirm(\'Bu ders programını silmek istediğinizden emin misiniz?\');">';
+								html += '<form action="/Admin/DersProgramiSil" method="post" style="margin-top: 5px;" onsubmit="return confirm(\'Bu ders programını silmek istediğinizden emin misiniz?\\n\\nDers: ' + ders.ders + '\\nGün: ' + ders.gun + '\\nSaat: ' + ders.saat + '\');">';
 								html += '<input type="hidden" name="__RequestVerificationToken" value="' + getAntiForgeryToken() + '" />';
 								html += '<input type="hidden" name="id" value="' + ders.id + '" />';
-								html += '<button type="submit" class="btn btn-sm btn-danger" style="width: 100%; font-size: 0.6rem; padding: 2px 4px;">Sil</button>';
+								html += '<button type="submit" class="btn btn-sm btn-danger" style="width: 100%; font-size: 0.7rem; padding: 4px 8px; background-color: #ff3366; border: none; border-radius: 3px; color: white; cursor: pointer; font-weight: 500;">🗑️ Ders Programını Sil</button>';
 								html += '</form>';
 								html += '</td>';
 							} else {
@@ -651,11 +807,39 @@
 			
 			document.addEventListener('DOMContentLoaded', function () {
 				var dersSelect = document.getElementById('dersSelect');
+				var secmeliCheckbox = document.getElementById('isSecmeliCheckbox');
+				var krediInput = document.getElementById('krediInput');
+				
 				if (dersSelect) {
 					dersSelect.addEventListener('change', setKrediFromSelection);
 				}
+				
+				// Seçmeli checkbox değiştiğinde kredi input'unu güncelle
+				if (secmeliCheckbox) {
+					secmeliCheckbox.addEventListener('change', function() {
+						updateKontenjanVisibility();
+						if (this.checked && krediInput) {
+							krediInput.value = 3;
+							krediInput.setAttribute('readonly', 'readonly');
+						} else if (krediInput) {
+							krediInput.setAttribute('readonly', 'readonly');
+							setKrediFromSelection();
+						}
+					});
+				}
+				
+				// Sayfa yüklendiğinde dersleri güncelle (aktif döneme göre)
+				updateDersler();
+				// Sayfa yüklendiğinde aktif döneme göre filtreyi ayarla ve programı göster
+				var donemFilter = document.getElementById('donemFilter');
+				if (donemFilter) {
+					donemFilter.value = aktifDonem.toString();
+				}
 				showSchedule();
 			});
+			
+			// Form submit edildikten sonra sayfa yenilendiğinde görünümü güncelle
+			// (Sayfa yenilendiğinde DOMContentLoaded otomatik çalışacak)
 		</script>
 	</div>
 </body>

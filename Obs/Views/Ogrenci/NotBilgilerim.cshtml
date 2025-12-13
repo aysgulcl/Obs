@@ -12,14 +12,15 @@
 </div>
 
 <div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
-	Bu sayfada aldığınız derslerin ham notlarını ve çan sistemine göre hesaplanan harf notlarını görüntüleyebilirsiniz.
+	Bu sayfada aktif dönemde aldığınız derslerin vize ve final notlarını görüntüleyebilirsiniz.
 </div>
 
 @{
 	var dersOrtalamalari = ViewBag.DersOrtalamalari as Dictionary<int, (double? VizeOrtalama, double? FinalOrtalama, int VizeSayisi, int FinalSayisi)>;
+	var notlarCollection = notlar as System.Collections.ICollection;
 }
 
-@if (notlar != null && ((System.Collections.ICollection)notlar).Count > 0)
+@if (notlarCollection != null && notlarCollection.Count > 0)
 {
 	<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
 		<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 15px; border-radius: 8px 8px 0 0;">
@@ -36,7 +37,6 @@
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Kredi</th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Vize<br/><small class="text-muted">(%40)</small></th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Final<br/><small class="text-muted">(%60)</small></th>
-							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Ham Not<br/><small class="text-muted">(Hesaplanan)</small></th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Harf Notu</th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Durum</th>
 						</tr>
@@ -66,13 +66,6 @@
 							var finalOrt = ortalama.Item2;
 							var vizeSayisi = ortalama.Item3;
 							var finalSayisi = ortalama.Item4;
-							
-							// Her ders için sadece bir kez ortalama göster
-							var ortalamaGoster = !gosterilenDersler.Contains(dersProgramiId);
-							if (ortalamaGoster)
-							{
-								gosterilenDersler.Add(dersProgramiId);
-							}
 
 							<tr>
 								<td style="padding: 12px;">
@@ -83,23 +76,6 @@
 											<span class="badge bg-secondary" style="margin-left: 5px; font-size: 0.75rem;">Seçmeli</span>
 										}
 									</div>
-									@if (ortalamaGoster && (vizeOrt.HasValue || finalOrt.HasValue))
-									{
-										<div style="font-size: 0.85rem; color: #666; margin-top: 5px;">
-											@if (vizeOrt.HasValue)
-											{
-												<span>Vize Ort: <strong>@vizeOrt.Value.ToString("F2")</strong> (@vizeSayisi öğr.)</span>
-											}
-											@if (vizeOrt.HasValue && finalOrt.HasValue)
-											{
-												<span> | </span>
-											}
-											@if (finalOrt.HasValue)
-											{
-												<span>Final Ort: <strong>@finalOrt.Value.ToString("F2")</strong> (@finalSayisi öğr.)</span>
-											}
-										</div>
-									}
 								</td>
 								<td style="padding: 12px;">@not.AkademikYil</td>
 								<td style="padding: 12px;">@not.Donem</td>
@@ -107,7 +83,15 @@
 								<td style="padding: 12px; text-align: center;">
 									@if (not.VizeNot != null)
 									{
-										<span>@not.VizeNot</span>
+										<div>
+											<span style="font-weight: bold; font-size: 1.1rem;">@not.VizeNot</span>
+										</div>
+										@if (vizeOrt.HasValue)
+										{
+											<div style="font-size: 0.85rem; color: #666; margin-top: 5px;">
+												<span>Vize Ort: <strong>@vizeOrt.Value.ToString("F2")</strong></span>
+											</div>
+										}
 									}
 									else
 									{
@@ -117,17 +101,15 @@
 								<td style="padding: 12px; text-align: center;">
 									@if (not.FinalNot != null)
 									{
-										<span>@not.FinalNot</span>
-									}
-									else
-									{
-										<span class="text-muted">-</span>
-									}
-								</td>
-								<td style="padding: 12px; text-align: center;">
-									@if (not.HamNot != null)
-									{
-										<span class="badge bg-info">@not.HamNot</span>
+										<div>
+											<span style="font-weight: bold; font-size: 1.1rem;">@not.FinalNot</span>
+										</div>
+										@if (finalOrt.HasValue)
+										{
+											<div style="font-size: 0.85rem; color: #666; margin-top: 5px;">
+												<span>Final Ort: <strong>@finalOrt.Value.ToString("F2")</strong></span>
+											</div>
+										}
 									}
 									else
 									{

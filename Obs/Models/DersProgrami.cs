@@ -41,6 +41,10 @@ namespace Obs.Models
 
         [Range(1, 200, ErrorMessage = "Kontenjan 1-200 arasında olmalıdır.")]
         public int Kontenjan { get; set; } = 30;
+
+        // Seçmeli ders gruplama için: Aynı seçmeli ders grubundaki iki ders aynı SecmeliGrupId'ye sahip olur
+        // Örnek: "Zeki Sistemlere Giriş" ve "Kablosuz Ağlar" aynı SecmeliGrupId'ye sahip olabilir
+        public int? SecmeliGrupId { get; set; }
     }
 }
 

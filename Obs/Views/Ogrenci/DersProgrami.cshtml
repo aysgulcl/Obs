@@ -17,6 +17,12 @@
 
 <div class="page-header">
 	<h1>📅 Ders Programı</h1>
+	@if (ViewBag.AktifYil != null && ViewBag.AktifDonem != null)
+	{
+		<p style="margin-top: 10px; color: #666; font-size: 0.9rem;">
+			@ViewBag.AktifYil - @ViewBag.AktifDonem Dönemi
+		</p>
+	}
 </div>
 
 @if (string.IsNullOrEmpty(bolum) || string.IsNullOrEmpty(sinif))
@@ -25,9 +31,26 @@
 		⚠️ Lütfen bölüm ve sınıf bilgilerinizi tamamlayın. Admin panelinden hesap ayarlarınızı güncelleyebilirsiniz.
 	</div>
 }
-else
-{
-	@if (dersProgramlari.Count > 0)
+	else
+	{
+		@if (ViewBag.DersKaydiYok == true)
+		{
+			<div class="alert alert-warning" style="background-color: #fff3cd; color: #856404; padding: 15px; border-radius: 8px; border-left: 4px solid #ffc107; margin-bottom: 20px;">
+				⚠️ Henüz ders alma işleminizi tamamlamadınız. Ders programınızı görmek için önce ders alma sayfasından ders seçimi yapmanız gerekmektedir.
+			</div>
+			
+			<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+				<div class="card-body">
+					<div style="text-align: center; padding: 40px; color: #999;">
+						<div style="font-size: 4rem; margin-bottom: 20px;">📅</div>
+						<p>Ders programınızı görmek için önce ders alma işlemini tamamlamanız gerekmektedir.</p>
+						<p style="font-size: 0.9rem; margin-top: 10px;">Bölüm: <strong>@bolum</strong> | Sınıf: <strong>@sinif</strong></p>
+						<p style="font-size: 0.9rem; margin-top: 10px;">Aktif Dönem: <strong>@ViewBag.AktifYil - @ViewBag.AktifDonem</strong></p>
+					</div>
+				</div>
+			</div>
+		}
+		else if (dersProgramlari.Count > 0)
 	{
 		<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
 			<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 15px; border-radius: 8px 8px 0 0;">

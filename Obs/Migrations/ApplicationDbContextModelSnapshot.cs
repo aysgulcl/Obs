@@ -201,6 +201,9 @@ namespace Obs.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("Ad")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Bolum")
                         .HasColumnType("nvarchar(max)");
 
@@ -261,6 +264,9 @@ namespace Obs.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Sinif")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Soyad")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("TwoFactorEnabled")
@@ -354,6 +360,9 @@ namespace Obs.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("SecmeliGrupId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Sinif")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -420,6 +429,107 @@ namespace Obs.Migrations
                     b.ToTable("OgrenciDersKayitlari", (string)null);
                 });
 
+            modelBuilder.Entity("Obs.Models.OgrenciDonemAGNO", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AGNO")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("decimal(4,2)");
+
+                    b.Property<int>("AkademikYil")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Donem")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("GuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("HesaplamaTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("StudentId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "AkademikYil", "Donem")
+                        .IsUnique();
+
+                    b.ToTable("OgrenciDonemAGNOLari", (string)null);
+                });
+
+            modelBuilder.Entity("Obs.Models.SinavTarihi", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Aciklama")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("DersProgramiId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OlusturmaTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Saat")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Salon")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("SinavTipi")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("Tarih")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DersProgramiId");
+
+                    b.ToTable("SinavTarihleri", (string)null);
+                });
+
+            modelBuilder.Entity("Obs.Models.SistemTarihi", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Aciklama")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("GuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SonSinifGuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("Tarih")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SistemTarihleri", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -469,6 +579,17 @@ namespace Obs.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Obs.Models.SinavTarihi", b =>
+                {
+                    b.HasOne("Obs.Models.DersProgrami", "DersProgrami")
+                        .WithMany()
+                        .HasForeignKey("DersProgramiId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DersProgrami");
                 });
 #pragma warning restore 612, 618
         }

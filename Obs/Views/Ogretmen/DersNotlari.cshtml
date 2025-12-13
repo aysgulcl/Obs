@@ -70,7 +70,13 @@ else
 					<th style="width:120px;">Vize Not<br/><small class="text-muted">(%40)</small></th>
 					<th style="width:120px;">Final Not<br/><small class="text-muted">(%60)</small></th>
 					<th style="width:120px;">Ham Not<br/><small class="text-muted">(Hesaplanan)</small></th>
-					<th style="width:100px;">Harf Notu</th>
+					<th style="width:100px;">
+						Harf Notu
+						@if (Model.ToplamOgrenci < 10)
+						{
+							<br/><small class="text-muted">(Manuel)</small>
+						}
+					</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -103,17 +109,43 @@ else
 							}
 						</td>
 						<td class="text-center">
-							@if (!string.IsNullOrEmpty(Model.Kayitlar[i].HarfNotu))
+							@if (Model.ToplamOgrenci < 10)
 							{
-								var harfNotu = Model.Kayitlar[i].HarfNotu;
-								var harfClass = harfNotu == "AA" || harfNotu == "BA" ? "bg-success" :
-											   harfNotu == "BB" || harfNotu == "CB" || harfNotu == "CC" ? "bg-info" :
-											   harfNotu == "DC" || harfNotu == "DD" ? "bg-warning" : "bg-danger";
-								<span class="badge @harfClass">@harfNotu</span>
+								// < 10 öğrenci durumunda: Manuel harf notu girişi (dropdown)
+								var gecerliHarfNotlari = new[] { "", "AA", "BA", "BB", "CB", "CC", "DC", "DD", "FF" };
+								<select class="form-select text-center" name="ogrenciler[@i].HarfNotu" 
+										@(donemKapali ? "disabled" : "") style="min-width: 80px;">
+									@foreach (var harfNotu in gecerliHarfNotlari)
+									{
+										var secili = Model.Kayitlar[i].HarfNotu == harfNotu;
+										var displayText = string.IsNullOrEmpty(harfNotu) ? "- Seçiniz -" : harfNotu;
+										if (secili)
+										{
+											<option value="@harfNotu" selected="selected">@displayText</option>
+										}
+										else
+										{
+											<option value="@harfNotu">@displayText</option>
+										}
+									}
+								</select>
+								<small class="text-muted d-block mt-1">Manuel seçim</small>
 							}
 							else
 							{
-								<span class="text-muted">-</span>
+								// ≥ 10 öğrenci durumunda: Sadece göster
+								@if (!string.IsNullOrEmpty(Model.Kayitlar[i].HarfNotu))
+								{
+									var harfNotu = Model.Kayitlar[i].HarfNotu;
+									var harfClass = harfNotu == "AA" || harfNotu == "BA" ? "bg-success" :
+												   harfNotu == "BB" || harfNotu == "CB" || harfNotu == "CC" ? "bg-info" :
+												   harfNotu == "DC" || harfNotu == "DD" ? "bg-warning" : "bg-danger";
+									<span class="badge @harfClass">@harfNotu</span>
+								}
+								else
+								{
+									<span class="text-muted">-</span>
+								}
 							}
 						</td>
 					</tr>
@@ -129,14 +161,27 @@ else
 
 	@if (!donemKapali)
 	{
-		<form asp-action="HesaplaBagil" method="post" class="mt-3">
-			@Html.AntiForgeryToken()
-			<input type="hidden" name="dersProgramiId" value="@Model.Ders.Id" />
-			<div class="alert alert-warning">
-				<strong>Not:</strong> Harf notları Ham Not'a göre (Vize %40 + Final %60) çan sistemi ile hesaplanacaktır. Vize ve Final notlarını girdikten sonra bu butona tıklayın. <strong>Final notu 50'nin altında olan öğrenciler direkt FF alır ve kalır.</strong>
+		@if (Model.ToplamOgrenci >= 10)
+		{
+			// ≥ 10 öğrenci durumunda: Çan sistemi hesaplama butonu
+			<form asp-action="HesaplaBagil" method="post" class="mt-3">
+				@Html.AntiForgeryToken()
+				<input type="hidden" name="dersProgramiId" value="@Model.Ders.Id" />
+				<div class="alert alert-warning">
+					<strong>Not:</strong> Harf notları Ham Not'a göre (Vize %40 + Final %60) çan sistemi ile hesaplanacaktır. Vize ve Final notlarını girdikten sonra bu butona tıklayın. <strong>Ham notu 50'nin altında olan öğrenciler direkt FF alır.</strong>
+				</div>
+				<button type="submit" class="btn btn-success">Çan Sistemi Hesapla ve Harf Notu Ver (Ham Not: Vize %40 + Final %60)</button>
+			</form>
+		}
+		else
+		{
+			// < 10 öğrenci durumunda: Manuel giriş uyarısı
+			<div class="alert alert-info mt-3">
+				<strong>ℹ️ Manuel Harf Notu Girişi:</strong> Bu ders için öğrenci sayısı 10'dan az olduğundan (<strong>@Model.ToplamOgrenci öğrenci</strong>), çan sistemi otomatik hesaplama yapmaz. Harf notlarını yukarıdaki tabloda manuel olarak seçebilirsiniz.
+				<br/><br/>
+				<strong>⚠️ Resmî Kural (AL - Alt Limit):</strong> Öğrenci sayısı 10'un altında olsa bile AL kuralı geçerlidir. <strong>Ham başarı notu 50'nin altında olan veya Final notu 50'nin altında olan öğrenciler otomatik olarak FF alır</strong> (manuel seçim olsa bile). Sistem bu kuralı otomatik olarak uygular.
 			</div>
-			<button type="submit" class="btn btn-success">Çan Sistemi Hesapla ve Harf Notu Ver (Ham Not: Vize %40 + Final %60)</button>
-		</form>
+		}
 	}
 }
 

@@ -185,6 +185,11 @@
 					</a>
 				</li>
 				<li>
+					<a asp-action="SinavTakvimi" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "SinavTakvimi" ? "active" : "")">
+						<span>📆</span> Sınav Takvimi
+					</a>
+				</li>
+				<li>
 					<a asp-action="DersAlma" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "DersAlma" ? "active" : "")">
 						<span>📝</span> Ders Alma
 					</a>
