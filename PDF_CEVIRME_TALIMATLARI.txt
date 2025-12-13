@@ -1,0 +1,53 @@
+PDF ÇEVİRME TALİMATLARI
+========================
+
+Bu script, masaüstündeki "Yapay Sinir Ağları.pdf" dosyasını sayfa sayfa 
+İngilizce'den Türkçe'ye çevirir ve yeni bir PDF oluşturur.
+
+KURULUM:
+--------
+1. Python'un yüklü olduğundan emin olun (3.7 veya üzeri)
+   - https://www.python.org/downloads/ adresinden indirebilirsiniz
+   - Kurulum sırasında "Add Python to PATH" seçeneğini işaretleyin
+
+2. Gerekli kütüphaneleri yükleyin:
+   Terminal/PowerShell'de şu komutu çalıştırın:
+   
+   pip install -r requirements.txt
+
+   VEYA manuel olarak:
+   pip install PyPDF2 reportlab googletrans==4.0.0rc1
+
+KULLANIM:
+---------
+1. Terminal/PowerShell'i açın
+2. Proje klasörüne gidin:
+   cd C:\C\Obs
+
+3. Scripti çalıştırın:
+   python translate_pdf.py
+
+4. Script çalışırken:
+   - PDF sayfalarını okuyacak
+   - Her sayfayı çevirecek
+   - Yeni PDF'i masaüstüne kaydedecek
+
+ÇIKTI:
+------
+Çevrilmiş PDF dosyası şu konuma kaydedilecek:
+C:\Users\ayseg\Desktop\Yapay Sinir Ağları - Türkçe Çeviri.pdf
+
+NOTLAR:
+-------
+- Çeviri işlemi internet bağlantısı gerektirir (Google Translate API kullanılır)
+- Büyük PDF dosyaları için işlem biraz zaman alabilir
+- Bazı PDF'lerde format kaybı olabilir (özellikle görsel veya karmaşık düzenlerde)
+
+SORUN GİDERME:
+--------------
+- "Python bulunamadı" hatası: Python'u PATH'e ekleyin veya tam yolu kullanın
+- "Module not found" hatası: pip install komutunu çalıştırın
+- Çeviri hatası: İnternet bağlantınızı kontrol edin
+
+
+

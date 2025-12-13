@@ -1,0 +1,188 @@
+@model Obs.Models.OgretmenDersNotViewModel
+@{
+	ViewData["Title"] = "Not Girişi";
+	Layout = "~/Views/Ogretmen/_Layout.cshtml";
+}
+
+<div class="page-header mb-4">
+	<h2>@Model.Ders.DersAdi (@Model.Ders.Sinif - @(Model.Ders.Donem == 1 ? "Güz" : "Bahar"))</h2>
+	<p>Kayıtlı öğrenci sayısı: @Model.ToplamOgrenci</p>
+</div>
+
+@{
+	var donemKapali = ViewBag.DonemKapali as bool? ?? false;
+}
+
+@if (donemKapali)
+{
+	<div class="alert alert-danger">
+		<strong>🔒 Dönem Kapatılmış:</strong> Bu dönem admin tarafından kapatılmıştır. Not girişi yapılamaz. Yeni dönem başlatıldığında not girişleri tekrar açılacaktır.
+	</div>
+}
+
+@if (ViewBag.ErrorMessage != null)
+{
+	<div class="alert alert-danger">@ViewBag.ErrorMessage</div>
+}
+@if (ViewBag.SuccessMessage != null)
+{
+	<div class="alert alert-success">@ViewBag.SuccessMessage</div>
+}
+
+@if (!Model.Kayitlar.Any())
+{
+	<div class="alert alert-info">
+		Bu derse kayıtlı öğrenci bulunamadı.
+	</div>
+}
+else
+{
+	var vizeOrtalama = Model.Kayitlar.Where(k => k.VizeNot.HasValue).Select(k => k.VizeNot!.Value).DefaultIfEmpty(0).Average();
+	var finalOrtalama = Model.Kayitlar.Where(k => k.FinalNot.HasValue).Select(k => k.FinalNot!.Value).DefaultIfEmpty(0).Average();
+	var vizeSayisi = Model.Kayitlar.Count(k => k.VizeNot.HasValue);
+	var finalSayisi = Model.Kayitlar.Count(k => k.FinalNot.HasValue);
+
+	@if (vizeSayisi > 0 || finalSayisi > 0)
+	{
+		<div class="alert alert-info mb-3">
+			<div class="row">
+				<div class="col-md-6">
+					<strong>Vize Ortalaması:</strong> @(vizeSayisi > 0 ? vizeOrtalama.ToString("F2") : "-") 
+					<span class="text-muted">(@vizeSayisi öğrenci, Etki: %40)</span>
+				</div>
+				<div class="col-md-6">
+					<strong>Final Ortalaması:</strong> @(finalSayisi > 0 ? finalOrtalama.ToString("F2") : "-") 
+					<span class="text-muted">(@finalSayisi öğrenci, Etki: %60)</span>
+				</div>
+			</div>
+		</div>
+	}
+
+	<form asp-action="DersNotlari" method="post">
+		@Html.AntiForgeryToken()
+		<input type="hidden" name="dersProgramiId" value="@Model.Ders.Id" />
+
+		<table class="table table-bordered table-hover">
+			<thead class="table-light">
+				<tr>
+					<th>Öğrenci</th>
+					<th>E-posta</th>
+					<th style="width:120px;">Vize Not<br/><small class="text-muted">(%40)</small></th>
+					<th style="width:120px;">Final Not<br/><small class="text-muted">(%60)</small></th>
+					<th style="width:120px;">Ham Not<br/><small class="text-muted">(Hesaplanan)</small></th>
+					<th style="width:100px;">
+						Harf Notu
+						@if (Model.ToplamOgrenci < 10)
+						{
+							<br/><small class="text-muted">(Manuel)</small>
+						}
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				@for (int i = 0; i < Model.Kayitlar.Count; i++)
+				{
+					var hamNotHesaplanan = Model.Kayitlar[i].VizeNot.HasValue && Model.Kayitlar[i].FinalNot.HasValue
+						? (int)Math.Round(Model.Kayitlar[i].VizeNot.Value * 0.4 + Model.Kayitlar[i].FinalNot.Value * 0.6)
+						: (int?)null;
+					
+					<tr>
+						<td>@(Model.Kayitlar[i].StudentAdSoyad ?? Model.Kayitlar[i].StudentEmail)</td>
+						<td>@Model.Kayitlar[i].StudentEmail</td>
+						<td>
+							<input type="hidden" name="ogrenciler[@i].KayitId" value="@Model.Kayitlar[i].KayitId" />
+							<input type="number" class="form-control" min="0" max="100" name="ogrenciler[@i].VizeNot" 
+								   value="@Model.Kayitlar[i].VizeNot" placeholder="Vize" @(donemKapali ? "disabled" : "") />
+						</td>
+						<td>
+							<input type="number" class="form-control" min="0" max="100" name="ogrenciler[@i].FinalNot" 
+								   value="@Model.Kayitlar[i].FinalNot" placeholder="Final" @(donemKapali ? "disabled" : "") />
+						</td>
+						<td class="text-center">
+							@if (hamNotHesaplanan.HasValue)
+							{
+								<span class="badge bg-info">@hamNotHesaplanan.Value</span>
+							}
+							else
+							{
+								<span class="text-muted">-</span>
+							}
+						</td>
+						<td class="text-center">
+							@if (Model.ToplamOgrenci < 10)
+							{
+								// < 10 öğrenci durumunda: Manuel harf notu girişi (dropdown)
+								var gecerliHarfNotlari = new[] { "", "AA", "BA", "BB", "CB", "CC", "DC", "DD", "FF" };
+								<select class="form-select text-center" name="ogrenciler[@i].HarfNotu" 
+										@(donemKapali ? "disabled" : "") style="min-width: 80px;">
+									@foreach (var harfNotu in gecerliHarfNotlari)
+									{
+										var secili = Model.Kayitlar[i].HarfNotu == harfNotu;
+										var displayText = string.IsNullOrEmpty(harfNotu) ? "- Seçiniz -" : harfNotu;
+										if (secili)
+										{
+											<option value="@harfNotu" selected="selected">@displayText</option>
+										}
+										else
+										{
+											<option value="@harfNotu">@displayText</option>
+										}
+									}
+								</select>
+								<small class="text-muted d-block mt-1">Manuel seçim</small>
+							}
+							else
+							{
+								// ≥ 10 öğrenci durumunda: Sadece göster
+								@if (!string.IsNullOrEmpty(Model.Kayitlar[i].HarfNotu))
+								{
+									var harfNotu = Model.Kayitlar[i].HarfNotu;
+									var harfClass = harfNotu == "AA" || harfNotu == "BA" ? "bg-success" :
+												   harfNotu == "BB" || harfNotu == "CB" || harfNotu == "CC" ? "bg-info" :
+												   harfNotu == "DC" || harfNotu == "DD" ? "bg-warning" : "bg-danger";
+									<span class="badge @harfClass">@harfNotu</span>
+								}
+								else
+								{
+									<span class="text-muted">-</span>
+								}
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+
+		<div class="d-flex justify-content-between">
+			<a asp-action="Index" class="btn btn-secondary">← Derslerime Dön</a>
+			<button type="submit" class="btn btn-primary" @(donemKapali ? "disabled" : "")>Notları Kaydet ve Güncelle</button>
+		</div>
+	</form>
+
+	@if (!donemKapali)
+	{
+		@if (Model.ToplamOgrenci >= 10)
+		{
+			// ≥ 10 öğrenci durumunda: Çan sistemi hesaplama butonu
+			<form asp-action="HesaplaBagil" method="post" class="mt-3">
+				@Html.AntiForgeryToken()
+				<input type="hidden" name="dersProgramiId" value="@Model.Ders.Id" />
+				<div class="alert alert-warning">
+					<strong>Not:</strong> Harf notları Ham Not'a göre (Vize %40 + Final %60) çan sistemi ile hesaplanacaktır. Vize ve Final notlarını girdikten sonra bu butona tıklayın. <strong>Ham notu 50'nin altında olan öğrenciler direkt FF alır.</strong>
+				</div>
+				<button type="submit" class="btn btn-success">Çan Sistemi Hesapla ve Harf Notu Ver (Ham Not: Vize %40 + Final %60)</button>
+			</form>
+		}
+		else
+		{
+			// < 10 öğrenci durumunda: Manuel giriş uyarısı
+			<div class="alert alert-info mt-3">
+				<strong>ℹ️ Manuel Harf Notu Girişi:</strong> Bu ders için öğrenci sayısı 10'dan az olduğundan (<strong>@Model.ToplamOgrenci öğrenci</strong>), çan sistemi otomatik hesaplama yapmaz. Harf notlarını yukarıdaki tabloda manuel olarak seçebilirsiniz.
+				<br/><br/>
+				<strong>⚠️ Resmî Kural (AL - Alt Limit):</strong> Öğrenci sayısı 10'un altında olsa bile AL kuralı geçerlidir. <strong>Ham başarı notu 50'nin altında olan veya Final notu 50'nin altında olan öğrenciler otomatik olarak FF alır</strong> (manuel seçim olsa bile). Sistem bu kuralı otomatik olarak uygular.
+			</div>
+		}
+	}
+}
+
+

@@ -1,0 +1,146 @@
+@using System.Linq
+@{
+	ViewData["Title"] = "Öğretmen Paneli";
+	Layout = "~/Views/Ogretmen/_Layout.cshtml";
+	var dersler = (IEnumerable<dynamic>)(ViewBag.Dersler ?? new List<dynamic>());
+	var toplamBenzersizOgrenciSayisi = ViewBag.ToplamBenzersizOgrenciSayisi ?? 0;
+	var sinifOzet = dersler
+		.GroupBy(d => (string)d.Ders.Sinif)
+		.Select(g => new
+		{
+			Sinif = g.Key,
+			DersSayisi = g.Count(),
+			OgrenciToplami = toplamBenzersizOgrenciSayisi // Öğretmenin verdiği tüm derslere kayıtlı benzersiz öğrenci sayısı
+		})
+		.OrderBy(g => g.Sinif)
+		.ToList();
+}
+
+<div class="page-header mb-4">
+	<h1>👩‍🏫 Öğretmen Paneli</h1>
+	<p class="text-muted mb-0">Üzerinize atanmış dersleri, kontenjan durumlarını ve not girişlerini buradan yönetebilirsiniz.</p>
+</div>
+
+@* Sınav Sonuç Açıklama Bildirimleri *@
+@if (ViewBag.SinavBildirimleri != null && ((List<dynamic>)ViewBag.SinavBildirimleri).Any())
+{
+	var bildirimler = (List<dynamic>)ViewBag.SinavBildirimleri;
+	<div class="mb-3" style="background-color: #f8f9fa; border-left: 3px solid #ffc107; padding: 12px 15px; border-radius: 6px;">
+		<h6 style="margin-bottom: 10px; color: #856404; font-size: 0.9rem; font-weight: 600;">📋 Sınav Sonuç Açıklama Bildirimleri</h6>
+		@foreach (var bildirim in bildirimler)
+		{
+			<div class="mb-2 p-2 rounded" style="background-color: white; border-left: 3px solid @bildirim.Renk; font-size: 0.85rem;">
+				<div style="color: #495057;">
+					<span style="font-weight: 500;">@bildirim.Mesaj</span>
+					<div style="margin-top: 4px; font-size: 0.8rem; color: #6c757d;">
+						<span>Sınav Tarihi: @(((DateTime)bildirim.SinavTarihi).ToString("dd.MM.yyyy"))</span>
+						@if (bildirim.KalanGun >= 0)
+						{
+							<span> • Kalan Süre: @bildirim.KalanGun gün</span>
+						}
+					</div>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+@if (!dersler.Any())
+{
+	<div class="alert alert-info">
+		Üzerinize atanmış ders bulunamadı.
+	</div>
+}
+else
+{
+	<div class="row g-3 mb-4">
+		@foreach (var ozet in sinifOzet)
+		{
+			<div class="col-12 col-md-6 col-xl-3">
+				<div class="p-3 rounded" style="background:linear-gradient(135deg,#ff85c2,#ffb3d9);color:white;box-shadow:0 8px 20px rgba(255,133,194,0.35);">
+					<h5 class="mb-1">@ozet.Sinif</h5>
+					<p class="mb-2" style="font-size:0.95rem;">@ozet.DersSayisi ders</p>
+					<div style="font-size:0.85rem;">👥 @ozet.OgrenciToplami öğrenci</div>
+				</div>
+			</div>
+		}
+	</div>
+
+	<div class="mb-4 p-3 rounded border" style="background-color:#fff5fb;">
+		<strong>🎯 Derslerim Bilgisi:</strong>
+		<span>Her ders kartı sınıf, dönem ve mevcut kayıt sayısını gösterir. Seçmeli derslerde kontenjan bilgisi gösterilir. "Not Girişi" butonuyla doğrudan ilgili dersin not paneline gidebilirsiniz.</span>
+	</div>
+
+	<div class="table-responsive">
+		<table class="table table-hover align-middle" style="border-radius:12px;overflow:hidden;">
+			<thead style="background-color:#ffe0f2;">
+				<tr>
+					<th>Ders</th>
+					<th>Sınıf</th>
+					<th>Dönem</th>
+					<th>Kontenjan</th>
+					<th>Kayıtlı Öğrenci</th>
+					<th style="width:140px;"></th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var item in dersler)
+				{
+					var donemAd = item.Ders.Donem == 1 ? "Güz" : "Bahar";
+					var isSecmeli = item.Ders.IsSecmeli;
+					var kontenjanDoluluk = isSecmeli && item.Ders.Kontenjan > 0
+						? (int)Math.Round((double)item.OgrenciSayisi / item.Ders.Kontenjan * 100)
+						: 0;
+
+					<tr>
+						<td>
+							<strong>@item.Ders.DersAdi</strong>
+							<div class="text-muted" style="font-size:0.85rem;">@(isSecmeli ? "Seçmeli" : "Zorunlu")</div>
+						</td>
+						<td>@item.Ders.Sinif</td>
+						<td>
+							<span class="badge bg-light text-dark">@donemAd</span>
+						</td>
+						<td>
+							@if (isSecmeli)
+							{
+								<span>@item.Ders.Kontenjan</span>
+							}
+							else
+							{
+								<span class="text-muted">-</span>
+							}
+						</td>
+						<td>
+							<div class="d-flex flex-column">
+								@{
+									// OgrenciSayisi değerini al - dynamic olduğu için güvenli şekilde al
+									var ogrenciSayisi = 0;
+									try
+									{
+										if (item.OgrenciSayisi != null)
+										{
+											ogrenciSayisi = Convert.ToInt32(item.OgrenciSayisi);
+										}
+									}
+									catch
+									{
+										ogrenciSayisi = 0;
+									}
+								}
+								<strong>@ogrenciSayisi</strong>
+								@if (isSecmeli && kontenjanDoluluk > 0)
+								{
+									<small class="text-muted">@kontenjanDoluluk% dolu</small>
+								}
+							</div>
+						</td>
+						<td>
+							<a asp-action="DersNotlari" asp-route-id="@item.Ders.Id" class="btn btn-sm btn-pink w-100">Not Girişi</a>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}

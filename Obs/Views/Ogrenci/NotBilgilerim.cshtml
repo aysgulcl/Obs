@@ -1,0 +1,156 @@
+@{
+	ViewData["Title"] = "Not Bilgilerim";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+
+@{
+	var notlar = ViewBag.Notlar as dynamic;
+}
+
+<div class="page-header">
+	<h1>🧮 Not Bilgilerim</h1>
+</div>
+
+<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 15px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 20px;">
+	Bu sayfada aktif dönemde aldığınız derslerin vize ve final notlarını görüntüleyebilirsiniz.
+</div>
+
+@{
+	var dersOrtalamalari = ViewBag.DersOrtalamalari as Dictionary<int, (double? VizeOrtalama, double? FinalOrtalama, int VizeSayisi, int FinalSayisi)>;
+	var notlarCollection = notlar as System.Collections.ICollection;
+}
+
+@if (notlarCollection != null && notlarCollection.Count > 0)
+{
+	<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); margin-bottom: 20px;">
+		<div class="card-header" style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); color: white; padding: 15px; border-radius: 8px 8px 0 0;">
+			<h5 class="mb-0">📊 Ders Notlarım</h5>
+		</div>
+		<div class="card-body" style="padding: 20px;">
+			<div class="table-responsive">
+				<table class="table table-hover" style="margin-bottom: 0;">
+					<thead style="background-color: #f8f9fa;">
+						<tr>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Ders Adı</th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Akademik Yıl</th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Dönem</th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Kredi</th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Vize<br/><small class="text-muted">(%40)</small></th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Final<br/><small class="text-muted">(%60)</small></th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Harf Notu</th>
+							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Durum</th>
+						</tr>
+					</thead>
+					<tbody>
+						@{
+							var gosterilenDersler = new HashSet<int>();
+						}
+						@foreach (var not in notlar)
+						{
+							var harfNotu = not.HarfNotu?.ToString() ?? "-";
+							var harfNotuClass = "";
+							if (harfNotu != "-")
+							{
+								if (harfNotu == "AA" || harfNotu == "BA") harfNotuClass = "text-success fw-bold";
+								else if (harfNotu == "BB" || harfNotu == "CB" || harfNotu == "CC") harfNotuClass = "text-info fw-bold";
+								else if (harfNotu == "DC" || harfNotu == "DD") harfNotuClass = "text-warning fw-bold";
+								else if (harfNotu == "FF") harfNotuClass = "text-danger fw-bold";
+							}
+
+							var dersProgramiId = (int)not.DersProgramiId;
+							var ortalama = dersOrtalamalari != null && dersOrtalamalari.ContainsKey(dersProgramiId) 
+								? dersOrtalamalari[dersProgramiId] 
+								: ((double?)null, (double?)null, 0, 0);
+							
+							var vizeOrt = ortalama.Item1;
+							var finalOrt = ortalama.Item2;
+							var vizeSayisi = ortalama.Item3;
+							var finalSayisi = ortalama.Item4;
+
+							<tr>
+								<td style="padding: 12px;">
+									<div>
+										@not.DersAdi
+										@if (not.IsSecmeli == true)
+										{
+											<span class="badge bg-secondary" style="margin-left: 5px; font-size: 0.75rem;">Seçmeli</span>
+										}
+									</div>
+								</td>
+								<td style="padding: 12px;">@not.AkademikYil</td>
+								<td style="padding: 12px;">@not.Donem</td>
+								<td style="padding: 12px;">@not.Kredi</td>
+								<td style="padding: 12px; text-align: center;">
+									@if (not.VizeNot != null)
+									{
+										<div>
+											<span style="font-weight: bold; font-size: 1.1rem;">@not.VizeNot</span>
+										</div>
+										@if (vizeOrt.HasValue)
+										{
+											<div style="font-size: 0.85rem; color: #666; margin-top: 5px;">
+												<span>Vize Ort: <strong>@vizeOrt.Value.ToString("F2")</strong></span>
+											</div>
+										}
+									}
+									else
+									{
+										<span class="text-muted">-</span>
+									}
+								</td>
+								<td style="padding: 12px; text-align: center;">
+									@if (not.FinalNot != null)
+									{
+										<div>
+											<span style="font-weight: bold; font-size: 1.1rem;">@not.FinalNot</span>
+										</div>
+										@if (finalOrt.HasValue)
+										{
+											<div style="font-size: 0.85rem; color: #666; margin-top: 5px;">
+												<span>Final Ort: <strong>@finalOrt.Value.ToString("F2")</strong></span>
+											</div>
+										}
+									}
+									else
+									{
+										<span class="text-muted">-</span>
+									}
+								</td>
+								<td style="padding: 12px; text-align: center;">
+									<span class="@harfNotuClass">@harfNotu</span>
+								</td>
+								<td style="padding: 12px; text-align: center;">
+									@if (not.Durum == "Gecti")
+									{
+										<span class="badge bg-success">Geçti</span>
+									}
+									else if (not.Durum == "Kaldi")
+									{
+										<span class="badge bg-danger">Kaldı</span>
+									}
+									else
+									{
+										<span class="badge bg-secondary">Devam</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+}
+else
+{
+	<div class="card" style="border: none; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+		<div class="card-body">
+			<div style="text-align: center; padding: 40px; color: #999;">
+				<div style="font-size: 4rem; margin-bottom: 20px;">🧮</div>
+				<p>Henüz not bilginiz bulunmamaktadır.</p>
+				<p class="text-muted" style="font-size: 0.9rem;">Öğretmenleriniz notları girdikten ve çan sistemine göre harf notlarını hesapladıktan sonra burada görüntüleyebilirsiniz.</p>
+			</div>
+		</div>
+	</div>
+}
+

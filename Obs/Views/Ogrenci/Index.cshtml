@@ -1,0 +1,118 @@
+@{
+	ViewData["Title"] = "Ana Sayfa";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+
+<div class="page-header">
+	<h1>🏠 Ana Sayfa</h1>
+</div>
+
+<!-- Kişisel Bilgiler Kartı -->
+<div class="row mb-4">
+	<div class="col-md-12">
+		<div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 25px; border-radius: 12px; color: white; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);">
+			<h3 style="color: white; margin-bottom: 20px; font-weight: 600;">👤 Kişisel Bilgilerim</h3>
+			<div class="row">
+				<div class="col-md-3 col-sm-6 mb-3">
+					<div style="background: rgba(255, 255, 255, 0.15); padding: 15px; border-radius: 8px; backdrop-filter: blur(10px);">
+						<div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 5px;">Öğrenci Numarası</div>
+						<div style="font-size: 1.1rem; font-weight: 600;">@ViewBag.OgrenciNo</div>
+					</div>
+				</div>
+				<div class="col-md-3 col-sm-6 mb-3">
+					<div style="background: rgba(255, 255, 255, 0.15); padding: 15px; border-radius: 8px; backdrop-filter: blur(10px);">
+						<div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 5px;">Ad</div>
+						<div style="font-size: 1.1rem; font-weight: 600;">@ViewBag.Ad</div>
+					</div>
+				</div>
+				<div class="col-md-3 col-sm-6 mb-3">
+					<div style="background: rgba(255, 255, 255, 0.15); padding: 15px; border-radius: 8px; backdrop-filter: blur(10px);">
+						<div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 5px;">Soyad</div>
+						<div style="font-size: 1.1rem; font-weight: 600;">@ViewBag.Soyad</div>
+					</div>
+				</div>
+				<div class="col-md-3 col-sm-6 mb-3">
+					<div style="background: rgba(255, 255, 255, 0.15); padding: 15px; border-radius: 8px; backdrop-filter: blur(10px);">
+						<div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 5px;">Sınıf</div>
+						<div style="font-size: 1.1rem; font-weight: 600;">@ViewBag.Sinif</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<div class="row">
+	<div class="col-md-12">
+		<div class="alert alert-info" style="background-color: #e6f3ff; color: #0066cc; padding: 20px; border-radius: 8px; border-left: 4px solid #66b3ff; margin-bottom: 30px;">
+			<h4 style="margin-bottom: 10px;">Hoş Geldiniz! 👋</h4>
+			<p style="margin: 0;">Sol menüden istediğiniz sayfaya erişebilirsiniz.</p>
+		</div>
+	</div>
+</div>
+
+<div class="row g-4">
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="DersAlma" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #ff9966 0%, #ffcc99 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">📝</div>
+				<h4 style="color: white; margin-bottom: 10px;">Ders Alma</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Dönemlik ders seçimi yapın</p>
+			</div>
+		</a>
+	</div>
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="Derslerim" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">📚</div>
+				<h4 style="color: white; margin-bottom: 10px;">Derslerim</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Kayıtlı olduğunuz dersleri görüntüleyin</p>
+			</div>
+		</a>
+	</div>
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="NotBilgilerim" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #66ff99 0%, #99ffcc 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">🧮</div>
+				<h4 style="color: white; margin-bottom: 10px;">Not Bilgilerim</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Sınav ve ödev notlarınızı görüntüleyin</p>
+			</div>
+		</a>
+	</div>
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="DersProgrami" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #66b3ff 0%, #99ccff 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">📅</div>
+				<h4 style="color: white; margin-bottom: 10px;">Ders Programı</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Haftalık ders programınızı görüntüleyin</p>
+			</div>
+		</a>
+	</div>
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="Transkript" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #ffcc66 0%, #ffdd99 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">🧾</div>
+				<h4 style="color: white; margin-bottom: 10px;">Transkript</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Akademik transkriptinizi görüntüleyin</p>
+			</div>
+		</a>
+	</div>
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="Duyurular" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">💬</div>
+				<h4 style="color: white; margin-bottom: 10px;">Duyurular</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Önemli duyuruları takip edin</p>
+			</div>
+		</a>
+	</div>
+	<div class="col-md-6 col-lg-4">
+		<a asp-action="Danismanim" asp-controller="Ogrenci" style="text-decoration: none; display: block;">
+			<div style="background: linear-gradient(135deg, #cc99ff 0%, #ddccff 100%); padding: 25px; border-radius: 10px; color: white; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); height: 100%; transition: transform 0.3s ease; cursor: pointer;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+				<div style="font-size: 3rem; margin-bottom: 15px;">👨‍🏫</div>
+				<h4 style="color: white; margin-bottom: 10px;">Danışmanım</h4>
+				<p style="color: rgba(255,255,255,0.9); margin: 0;">Akademik danışman bilgileriniz</p>
+			</div>
+		</a>
+	</div>
+</div>

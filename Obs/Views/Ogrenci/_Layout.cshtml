@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"] - Öğrenci Paneli</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		* {
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+		}
+
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			min-height: 100vh;
+		}
+
+		.main-container {
+			display: flex;
+			min-height: 100vh;
+		}
+
+		/* Sidebar */
+		.sidebar {
+			width: 280px;
+			background: linear-gradient(180deg, #ff66b2 0%, #ff99cc 100%);
+			color: white;
+			padding: 20px 0;
+			box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+			position: fixed;
+			height: 100vh;
+			overflow-y: auto;
+		}
+
+		.sidebar-header {
+			padding: 20px;
+			text-align: center;
+			border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+			margin-bottom: 20px;
+		}
+
+		.sidebar-header h3 {
+			color: white;
+			font-size: 1.5rem;
+			font-weight: bold;
+			margin: 0;
+		}
+
+		.sidebar-menu {
+			list-style: none;
+			padding: 0;
+		}
+
+		.sidebar-menu li {
+			margin: 5px 0;
+		}
+
+		.sidebar-menu a {
+			display: flex;
+			align-items: center;
+			padding: 15px 20px;
+			color: white;
+			text-decoration: none;
+			transition: all 0.3s ease;
+			border-left: 4px solid transparent;
+		}
+
+		.sidebar-menu a:hover,
+		.sidebar-menu a.active {
+			background-color: rgba(255, 255, 255, 0.2);
+			border-left-color: white;
+			transform: translateX(5px);
+		}
+
+		.sidebar-menu a i {
+			margin-right: 12px;
+			font-size: 1.2rem;
+			width: 24px;
+			text-align: center;
+		}
+
+		/* Main Content */
+		.main-content {
+			margin-left: 280px;
+			flex: 1;
+			padding: 30px;
+			width: calc(100% - 280px);
+		}
+
+		.content-card {
+			background-color: #ffffff;
+			border-radius: 10px;
+			padding: 30px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			min-height: calc(100vh - 60px);
+		}
+
+		.page-header {
+			margin-bottom: 30px;
+			padding-bottom: 15px;
+			border-bottom: 2px solid #ffccf2;
+		}
+
+		.page-header h1 {
+			color: #333;
+			font-size: 2rem;
+			margin: 0;
+		}
+
+		/* Butonlar */
+		.btn-pink {
+			background-color: #ff66b2;
+			color: white;
+			border: none;
+			padding: 10px 20px;
+			border-radius: 5px;
+			cursor: pointer;
+			transition: background-color 0.3s ease;
+		}
+
+		.btn-pink:hover {
+			background-color: #ff3385;
+			color: white;
+		}
+
+		/* Responsive */
+		@@media (max-width: 768px) {
+			.sidebar {
+				width: 100%;
+				height: auto;
+				position: relative;
+			}
+
+			.main-content {
+				margin-left: 0;
+				width: 100%;
+				padding: 15px;
+			}
+
+			.sidebar-menu {
+				display: flex;
+				flex-wrap: wrap;
+			}
+
+			.sidebar-menu li {
+				flex: 1 1 auto;
+			}
+
+			.sidebar-menu a {
+				padding: 10px 15px;
+				font-size: 0.9rem;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="main-container">
+		<!-- Sidebar -->
+		<div class="sidebar">
+			<div class="sidebar-header">
+				<h3>📚 Öğrenci Paneli</h3>
+			</div>
+			<ul class="sidebar-menu">
+				<li>
+					<a asp-action="Index" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "Index" ? "active" : "")">
+						<span>🏠</span> Ana Sayfa
+					</a>
+				</li>
+				<li>
+					<a asp-action="Derslerim" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "Derslerim" ? "active" : "")">
+						<span>📚</span> Derslerim
+					</a>
+				</li>
+				<li>
+					<a asp-action="NotBilgilerim" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "NotBilgilerim" ? "active" : "")">
+						<span>🧮</span> Not Bilgilerim
+					</a>
+				</li>
+				<li>
+					<a asp-action="DersProgrami" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "DersProgrami" ? "active" : "")">
+						<span>📅</span> Ders Programı
+					</a>
+				</li>
+				<li>
+					<a asp-action="SinavTakvimi" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "SinavTakvimi" ? "active" : "")">
+						<span>📆</span> Sınav Takvimi
+					</a>
+				</li>
+				<li>
+					<a asp-action="DersAlma" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "DersAlma" ? "active" : "")">
+						<span>📝</span> Ders Alma
+					</a>
+				</li>
+				<li>
+					<a asp-action="Transkript" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "Transkript" ? "active" : "")">
+						<span>🧾</span> Transkript
+					</a>
+				</li>
+				<li>
+					<a asp-action="Duyurular" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "Duyurular" ? "active" : "")">
+						<span>💬</span> Duyurular
+					</a>
+				</li>
+				<li>
+					<a asp-action="Danismanim" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "Danismanim" ? "active" : "")">
+						<span>👨‍🏫</span> Danışmanım
+					</a>
+				</li>
+				<li>
+					<a asp-action="HesapAyarlari" asp-controller="Ogrenci" class="@(ViewContext.RouteData.Values["Action"]?.ToString() == "HesapAyarlari" ? "active" : "")">
+						<span>⚙️</span> Hesap Ayarları
+					</a>
+				</li>
+				<li>
+					<a href="#" onclick="document.getElementById('logout-form').submit(); return false;" style="display: flex; align-items: center; padding: 15px 20px; color: white; text-decoration: none; transition: all 0.3s ease; border-left: 4px solid transparent;">
+						<span style="margin-right: 12px; font-size: 1.2rem; width: 24px; text-align: center;">🚪</span> Çıkış
+					</a>
+					<form id="logout-form" asp-controller="Account" asp-action="Logout" method="post" style="display: none;">
+						@Html.AntiForgeryToken()
+					</form>
+				</li>
+			</ul>
+		</div>
+
+		<!-- Main Content -->
+		<div class="main-content">
+			<div class="content-card">
+				@RenderBody()
+			</div>
+		</div>
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+	<script>
+		// Sidebar menü aktif durumu için
+		document.querySelectorAll('.sidebar-menu a').forEach(link => {
+			link.addEventListener('click', function(e) {
+				if (!this.href || this.href === '#') return;
+				document.querySelectorAll('.sidebar-menu a').forEach(a => a.classList.remove('active'));
+				this.classList.add('active');
+			});
+			
+			// Hover efekti
+			link.addEventListener('mouseenter', function() {
+				if (!this.classList.contains('active')) {
+					this.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+				}
+			});
+			link.addEventListener('mouseleave', function() {
+				if (!this.classList.contains('active')) {
+					this.style.backgroundColor = 'transparent';
+				}
+			});
+		});
+	</script>
+</body>
+</html>
+

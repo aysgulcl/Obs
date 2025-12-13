@@ -1,0 +1,64 @@
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kayıt Ol</title>
+    <link rel="stylesheet" href="~/css/Register.css" />
+</head>
+<body>
+    <div class="container">
+        <div class="form-container">
+            <h2>Kayıt Ol</h2>
+
+            @if (TempData["Success"] != null)
+            {
+                <div class="alert alert-success">
+                    @TempData["Success"]
+                </div>
+            }
+
+            @if (TempData["Error"] != null)
+            {
+                <div class="alert alert-danger">
+                    @TempData["Error"]
+                </div>
+            }
+
+            <form asp-action="Register" method="post">
+                @Html.AntiForgeryToken()
+                <div class="form-group">
+                    <label for="ad">Ad</label>
+                    <input type="text" class="form-control" id="ad" name="ad" placeholder="Adınızı girin" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="soyad">Soyad</label>
+                    <input type="text" class="form-control" id="soyad" name="soyad" placeholder="Soyadınızı girin" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="email">E-posta</label>
+                    <input type="email" class="form-control" id="email" name="email" placeholder="E-posta adresinizi girin" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Şifre</label>
+                    <input type="password" class="form-control" id="password" name="password" placeholder="Şifrenizi girin" required />
+                </div>
+
+                <button type="submit" class="btn">Kayıt Ol</button>
+            </form>
+
+            <div class="login-link">
+                <a href="/Account/Login">Zaten hesabınız var mı? Giriş yapın</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+

@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  obs-web:
+    build: .
+    ports:
+      - "5001:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Server=obs-db;Database=Obs;User Id=sa;Password=YourStrong(!)Password;TrustServerCertificate=True;
+    depends_on:
+      - obs-db
+
+  obs-db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: obs-db
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=YourStrong(!)Password
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+
+volumes:
+  mssql-data:

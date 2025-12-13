@@ -1,0 +1,161 @@
+@{
+	ViewData["Title"] = "Sınav Takvimi";
+	Layout = "~/Views/Ogrenci/_Layout.cshtml";
+}
+
+<style>
+	.semester-info {
+		background-color: #fff3f8;
+		padding: 15px;
+		border-radius: 8px;
+		margin-bottom: 30px;
+		border-left: 4px solid #ff66b2;
+	}
+
+	.table {
+		margin-top: 20px;
+	}
+
+	.table thead {
+		background-color: #ff66b2;
+		color: white;
+	}
+
+	.table th {
+		border: none;
+		padding: 15px;
+		font-weight: 600;
+	}
+
+	.table td {
+		padding: 15px;
+		vertical-align: middle;
+	}
+
+	.badge {
+		padding: 6px 12px;
+		border-radius: 20px;
+		font-weight: 500;
+	}
+
+	.badge-vize {
+		background-color: #4CAF50;
+		color: white;
+	}
+
+	.badge-final {
+		background-color: #f44336;
+		color: white;
+	}
+
+	.no-exam {
+		color: #999;
+		font-style: italic;
+	}
+
+	.exam-date {
+		font-weight: 600;
+		color: #333;
+	}
+
+	.exam-time {
+		color: #666;
+		font-size: 0.9rem;
+	}
+</style>
+
+<div class="page-header">
+	<h1>📅 Sınav Takvimi</h1>
+</div>
+
+		<div class="semester-info">
+			<h5 style="margin: 0; color: #333;">
+				@ViewBag.AktifYil - @ViewBag.AktifDonem Dönemi
+			</h5>
+		</div>
+
+		@if (ViewBag.TumSinavlar != null)
+		{
+			var tumSinavlar = ViewBag.TumSinavlar as IEnumerable<dynamic>;
+			var dersSinavTarihleri = ViewBag.DersSinavTarihleri as IEnumerable<dynamic>;
+			
+			@if (dersSinavTarihleri != null && dersSinavTarihleri.Any())
+			{
+				<h3 style="margin-top: 30px; margin-bottom: 20px; color: #333;">Ders Bazında Sınav Tarihleri</h3>
+				<div class="table-responsive">
+					<table class="table table-striped">
+						<thead>
+							<tr>
+								<th>Ders Adı</th>
+								<th>Kredi</th>
+								<th>Vize Tarihi</th>
+								<th>Final Tarihi</th>
+							</tr>
+						</thead>
+						<tbody>
+							@if (dersSinavTarihleri != null)
+							{
+								@foreach (var ders in dersSinavTarihleri)
+						{
+							<tr>
+								<td><strong>@ders.DersAdi</strong></td>
+								<td>@ders.Kredi</td>
+								<td>
+									@if (ders.VizeTarihi != null)
+									{
+										<div class="exam-date">@(((DateTime)ders.VizeTarihi.Tarih).ToString("dd.MM.yyyy"))</div>
+										@if (!string.IsNullOrEmpty(ders.VizeTarihi.Saat))
+										{
+											<div class="exam-time">@ders.VizeTarihi.Saat</div>
+										}
+										@if (!string.IsNullOrEmpty(ders.VizeTarihi.Salon))
+										{
+											<div class="exam-time">Salon: @ders.VizeTarihi.Salon</div>
+										}
+									}
+									else
+									{
+										<span class="no-exam">Henüz belirlenmedi</span>
+									}
+								</td>
+								<td>
+									@if (ders.FinalTarihi != null)
+									{
+										<div class="exam-date">@(((DateTime)ders.FinalTarihi.Tarih).ToString("dd.MM.yyyy"))</div>
+										@if (!string.IsNullOrEmpty(ders.FinalTarihi.Saat))
+										{
+											<div class="exam-time">@ders.FinalTarihi.Saat</div>
+										}
+										@if (!string.IsNullOrEmpty(ders.FinalTarihi.Salon))
+										{
+											<div class="exam-time">Salon: @ders.FinalTarihi.Salon</div>
+										}
+									}
+									else
+									{
+										<span class="no-exam">Henüz belirlenmedi</span>
+									}
+								</td>
+							</tr>
+							}
+						}
+						</tbody>
+					</table>
+				</div>
+			}
+			else
+			{
+				<div style="text-align: center; padding: 40px; color: #999;">
+					<p style="font-size: 1.2rem;">Bu dönem için henüz sınav tarihi belirlenmemiş.</p>
+					<p>Admin tarafından sınav tarihleri yayınlandığında burada görüntülenecektir.</p>
+				</div>
+			}
+		}
+		else
+		{
+			<div style="text-align: center; padding: 40px; color: #999;">
+				<p style="font-size: 1.2rem;">Bu dönem için henüz sınav tarihi belirlenmemiş.</p>
+				<p>Admin tarafından sınav tarihleri yayınlandığında burada görüntülenecektir.</p>
+			</div>
+		}
+
