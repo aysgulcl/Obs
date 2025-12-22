@@ -1,0 +1,550 @@
+@{
+	ViewData["Title"] = "Öğrenci Detay";
+	Layout = null;
+}
+@using Obs.Models
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<ApplicationUser> UserManager
+
+@{
+	var ogrenci = ViewBag.Ogrenci as ApplicationUser;
+	var aktifDonemDersleri = ViewBag.AktifDonemDersleri as List<OgrenciDersKaydi> ?? new List<OgrenciDersKaydi>();
+	var dersProgramlari = ViewBag.DersProgramlari as List<DersProgrami> ?? new List<DersProgrami>();
+	var ogretmenDict = ViewBag.OgretmenDict as Dictionary<string, string> ?? new Dictionary<string, string>();
+	var tumNotlar = ViewBag.TumNotlar as List<OgrenciDersKaydi> ?? new List<OgrenciDersKaydi>();
+	var tumDersMap = ViewBag.TumDersMap as Dictionary<int, DersProgrami> ?? new Dictionary<int, DersProgrami>();
+	var transkriptKayitlari = ViewBag.TranskriptKayitlari as List<OgrenciDersKaydi> ?? new List<OgrenciDersKaydi>();
+	var transkriptDersMap = ViewBag.TranskriptDersMap as Dictionary<int, DersProgrami> ?? new Dictionary<int, DersProgrami>();
+	var genelAGNO = ViewBag.GenelAGNO != null ? (double)ViewBag.GenelAGNO : 0.0;
+	var donemAGNOLari = ViewBag.DonemAGNOLari as Dictionary<(int Yil, int Donem), double> ?? new Dictionary<(int, int), double>();
+	var aktifYil = (int)ViewBag.AktifYil;
+	var aktifDonem = (int)ViewBag.AktifDonem;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+			min-height: 100vh;
+		}
+
+		.admin-container {
+			max-width: 1400px;
+			margin: 0 auto;
+		}
+
+		.page-header {
+			background-color: #ffffff;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+		}
+
+		.page-header h1 {
+			color: #333;
+			margin: 0;
+			font-size: 2rem;
+		}
+
+		.back-btn {
+			position: absolute;
+			top: 20px;
+			left: 20px;
+			background-color: #ff66b2;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+			transition: all 0.3s ease;
+		}
+
+		.back-btn:hover {
+			background-color: #ff3385;
+			color: white;
+			transform: translateY(-2px);
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+		}
+
+		.card {
+			border: none;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			overflow: hidden;
+		}
+
+		.card-header {
+			background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%);
+			color: white;
+			padding: 20px;
+			border: none;
+			font-weight: bold;
+		}
+
+		.card-body {
+			background-color: #ffffff;
+			padding: 30px;
+		}
+
+		.nav-tabs {
+			border-bottom: 2px solid #ff99cc;
+		}
+
+		.nav-tabs .nav-link {
+			color: #666;
+			border: none;
+			border-bottom: 3px solid transparent;
+			padding: 15px 25px;
+			font-weight: 500;
+		}
+
+		.nav-tabs .nav-link:hover {
+			border-color: #ff99cc;
+			color: #ff66b2;
+		}
+
+		.nav-tabs .nav-link.active {
+			color: #ff66b2;
+			border-bottom-color: #ff66b2;
+			background-color: transparent;
+		}
+
+		.table {
+			background-color: #ffffff;
+		}
+
+		.table thead {
+			background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%);
+			color: #333;
+		}
+
+		.table tbody tr:hover {
+			background-color: #fff5fc;
+		}
+
+		.btn-primary {
+			background-color: #ff66b2;
+			border-color: #ff66b2;
+		}
+
+		.btn-primary:hover {
+			background-color: #ff3385;
+			border-color: #ff3385;
+		}
+
+		.form-control:focus {
+			border-color: #ff66b2;
+			box-shadow: 0 0 5px rgba(255, 102, 178, 0.5);
+		}
+
+		@@media (max-width: 768px) {
+			.back-btn {
+				position: relative;
+				top: 0;
+				left: 0;
+				margin-bottom: 20px;
+				display: inline-block;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="admin-container">
+		<a asp-action="Kullanicilar" asp-controller="Admin" class="back-btn">← Geri Dön</a>
+
+		<div class="page-header">
+			<h1>👨‍🎓 Öğrenci Detay: @(ogrenci?.Ad ?? "") @(ogrenci?.Soyad ?? "")</h1>
+			<p style="color: #666; margin-top: 10px;">@(ogrenci?.Email ?? "")</p>
+		</div>
+
+		@if (TempData["Success"] != null)
+		{
+			<div class="alert alert-success">@TempData["Success"]</div>
+		}
+
+		@if (TempData["Error"] != null)
+		{
+			<div class="alert alert-danger">@TempData["Error"]</div>
+		}
+
+		<!-- Tab Navigation -->
+		<ul class="nav nav-tabs" id="ogrenciTabs" role="tablist">
+			<li class="nav-item" role="presentation">
+				<button class="nav-link active" id="genel-tab" data-bs-toggle="tab" data-bs-target="#genel" type="button" role="tab">
+					📋 Genel Bilgiler
+				</button>
+			</li>
+			<li class="nav-item" role="presentation">
+				<button class="nav-link" id="dersler-tab" data-bs-toggle="tab" data-bs-target="#dersler" type="button" role="tab">
+					📚 Dersler (@aktifYil - @aktifDonem. Dönem)
+				</button>
+			</li>
+			<li class="nav-item" role="presentation">
+				<button class="nav-link" id="notlar-tab" data-bs-toggle="tab" data-bs-target="#notlar" type="button" role="tab">
+					📝 Notlar
+				</button>
+			</li>
+			<li class="nav-item" role="presentation">
+				<button class="nav-link" id="transkript-tab" data-bs-toggle="tab" data-bs-target="#transkript" type="button" role="tab">
+					🧾 Transkript
+				</button>
+			</li>
+		</ul>
+
+		<!-- Tab Content -->
+		<div class="tab-content" id="ogrenciTabContent">
+			<!-- Genel Bilgiler Tab -->
+			<div class="tab-pane fade show active" id="genel" role="tabpanel">
+				<div class="card">
+					<div class="card-body">
+						<div class="row">
+							<div class="col-md-6">
+								<table class="table table-borderless">
+									<tbody>
+										<tr>
+											<td style="width: 40%; font-weight: 600; color: #666;">Ad:</td>
+											<td><strong>@(ogrenci?.Ad ?? "-")</strong></td>
+										</tr>
+										<tr>
+											<td style="font-weight: 600; color: #666;">Soyad:</td>
+											<td><strong>@(ogrenci?.Soyad ?? "-")</strong></td>
+										</tr>
+										<tr>
+											<td style="font-weight: 600; color: #666;">E-posta:</td>
+											<td><strong>@(ogrenci?.Email ?? "-")</strong></td>
+										</tr>
+										<tr>
+											<td style="font-weight: 600; color: #666;">Bölüm:</td>
+											<td><strong>@(ogrenci?.Bolum ?? "Bilgisayar Mühendisliği")</strong></td>
+										</tr>
+									</tbody>
+								</table>
+							</div>
+							<div class="col-md-6">
+								<table class="table table-borderless">
+									<tbody>
+										<tr>
+											<td style="width: 40%; font-weight: 600; color: #666;">Sınıf:</td>
+											<td><strong>@(ogrenci?.Sinif ?? "-")</strong></td>
+										</tr>
+										<tr>
+											<td style="font-weight: 600; color: #666;">Ortalama:</td>
+											<td>
+												@if (ogrenci?.Ortalama != null)
+												{
+													var ortalama = (decimal)ogrenci.Ortalama;
+													var ortalamaColor = ortalama >= 2.50m ? "#66ff99" : (ortalama >= 2.00m ? "#ffcc99" : "#ff6666");
+													<strong style="font-size: 1.2rem; color: @ortalamaColor;">@ortalama.ToString("F2")</strong>
+												}
+												else
+												{
+													<strong>-</strong>
+												}
+											</td>
+										</tr>
+										<tr>
+											<td style="font-weight: 600; color: #666;">Dönem Tekrarı:</td>
+											<td>
+												@if (ogrenci?.DönemTekrarıGerekiyor == true)
+												{
+													<span class="badge bg-danger">⚠️ Gerekiyor</span>
+												}
+												else
+												{
+													<span class="badge bg-success">✓ Normal</span>
+												}
+											</td>
+										</tr>
+										<tr>
+											<td style="font-weight: 600; color: #666;">Mezun:</td>
+											<td>
+												@if (ogrenci?.Mezun == true)
+												{
+													<span class="badge bg-info">Mezun</span>
+													@if (ogrenci.MezuniyetTarihi != null)
+													{
+														<span>@(((DateTime)ogrenci.MezuniyetTarihi).ToString("dd.MM.yyyy"))</span>
+													}
+												}
+												else
+												{
+													<span class="badge bg-secondary">Aktif</span>
+												}
+											</td>
+										</tr>
+									</tbody>
+								</table>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<!-- Dersler Tab -->
+			<div class="tab-pane fade" id="dersler" role="tabpanel">
+				<div class="card">
+					<div class="card-header">
+						<h5 class="mb-0">Aktif Dönem Dersleri (@aktifYil - @aktifDonem. Dönem)</h5>
+					</div>
+					<div class="card-body">
+						@if (aktifDonemDersleri.Any())
+						{
+							<div class="table-responsive">
+								<table class="table">
+									<thead>
+										<tr>
+											<th>Ders Adı</th>
+											<th>Kredi</th>
+											<th>Tür</th>
+											<th>Durum</th>
+										</tr>
+									</thead>
+									<tbody>
+										@foreach (var kayit in aktifDonemDersleri)
+										{
+											var ders = dersProgramlari.FirstOrDefault(d => d.Id == kayit.DersProgramiId);
+											<tr>
+												<td><strong>@(ders?.DersAdi ?? "Bilinmeyen Ders")</strong></td>
+												<td>@kayit.Kredi</td>
+												<td>
+													@if (kayit.IsSecmeli)
+													{
+														<span class="badge bg-success">Seçmeli</span>
+													}
+													else
+													{
+														<span class="badge bg-warning">Zorunlu</span>
+													}
+												</td>
+												<td>
+													<span class="badge bg-info">@kayit.Durum</span>
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+						else
+						{
+							<p class="text-muted text-center py-4">Bu dönemde ders kaydı bulunmamaktadır.</p>
+						}
+					</div>
+				</div>
+			</div>
+
+			<!-- Notlar Tab -->
+			<div class="tab-pane fade" id="notlar" role="tabpanel">
+				<div class="card">
+					<div class="card-header">
+						<h5 class="mb-0">Notlar (Düzenlenebilir)</h5>
+					</div>
+					<div class="card-body">
+						@if (tumNotlar.Any())
+						{
+							<div class="table-responsive">
+								<table class="table">
+									<thead>
+										<tr>
+											<th>Ders Adı</th>
+											<th>Öğretmen</th>
+											<th>Dönem</th>
+											<th>Vize</th>
+											<th>Final</th>
+											<th>Büt</th>
+											<th>Ortalama</th>
+											<th>Harf Notu</th>
+											<th>İşlem</th>
+										</tr>
+									</thead>
+									<tbody>
+										@foreach (var kayit in tumNotlar)
+										{
+											var ders = tumDersMap.ContainsKey(kayit.DersProgramiId) ? tumDersMap[kayit.DersProgramiId] : null;
+											var ogretmenAdi = ders != null && ogretmenDict.ContainsKey(ders.OgretmenId) ? ogretmenDict[ders.OgretmenId] : "Atanmamış";
+											var donemAdi = kayit.Donem == 1 ? "Güz" : "Bahar";
+											var ortalama = kayit.HamNot ?? 0;
+											
+											<tr>
+												<td><strong>@(ders?.DersAdi ?? "Bilinmeyen Ders")</strong></td>
+												<td>@ogretmenAdi</td>
+												<td>@kayit.AkademikYil-@donemAdi</td>
+												<td>
+													<input type="number" class="form-control form-control-sm vize-@kayit.Id" 
+														   value="@(kayit.VizeNot?.ToString() ?? "")" 
+														   min="0" max="100" style="width: 80px;" />
+												</td>
+												<td>
+													<input type="number" class="form-control form-control-sm final-@kayit.Id" 
+														   value="@(kayit.FinalNot?.ToString() ?? "")" 
+														   min="0" max="100" style="width: 80px;" />
+												</td>
+												<td>
+													<input type="number" class="form-control form-control-sm but-@kayit.Id" 
+														   value="@(kayit.ButNot?.ToString() ?? "")" 
+														   min="0" max="100" style="width: 80px;" />
+												</td>
+												<td>
+													@if (ortalama > 0)
+													{
+														<span class="badge bg-info">@ortalama</span>
+													}
+													else
+													{
+														<span class="text-muted">-</span>
+													}
+												</td>
+												<td>
+													@if (!string.IsNullOrEmpty(kayit.HarfNotu))
+													{
+														<span class="badge bg-primary">@kayit.HarfNotu</span>
+													}
+													else
+													{
+														<span class="text-muted">-</span>
+													}
+												</td>
+												<td>
+													<form asp-action="OgrenciNotGuncelle" method="post" class="not-guncelle-form" data-kayit-id="@kayit.Id">
+														@Html.AntiForgeryToken()
+														<input type="hidden" name="kayitId" value="@kayit.Id" />
+														<input type="hidden" name="vizeNot" class="vize-input-@kayit.Id" />
+														<input type="hidden" name="finalNot" class="final-input-@kayit.Id" />
+														<input type="hidden" name="butNot" class="but-input-@kayit.Id" />
+														<button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+													</form>
+												</td>
+											</tr>
+										}
+									</tbody>
+								</table>
+							</div>
+						}
+						else
+						{
+							<p class="text-muted text-center py-4">Henüz not kaydı bulunmamaktadır.</p>
+						}
+					</div>
+				</div>
+			</div>
+
+			<!-- Transkript Tab -->
+			<div class="tab-pane fade" id="transkript" role="tabpanel">
+				<div class="card">
+					<div class="card-header">
+						<h5 class="mb-0">Transkript</h5>
+					</div>
+					<div class="card-body">
+						@if (genelAGNO > 0)
+						{
+							var agnoColor = genelAGNO >= 2.50 ? "#66ff99" : (genelAGNO >= 2.00 ? "#ffcc99" : "#ff6666");
+							<div class="alert alert-info" style="text-align: center; margin-bottom: 20px;">
+								<h5>Genel AGNO: <strong style="font-size: 1.5rem; color: @agnoColor;">@genelAGNO.ToString("F2")</strong></h5>
+							</div>
+						}
+
+						@if (transkriptKayitlari.Any())
+						{
+							var donemGruplari = transkriptKayitlari
+								.Where(k => transkriptDersMap.ContainsKey(k.DersProgramiId))
+								.GroupBy(k => new { k.AkademikYil, k.Donem })
+								.OrderByDescending(g => g.Key.AkademikYil)
+								.ThenByDescending(g => g.Key.Donem)
+								.ToList();
+
+							@foreach (var donemGrup in donemGruplari)
+							{
+								var donemAdi = donemGrup.Key.Donem == 1 ? "Güz" : "Bahar";
+								var donemAGNO = donemAGNOLari.ContainsKey((donemGrup.Key.AkademikYil, donemGrup.Key.Donem)) 
+									? donemAGNOLari[(donemGrup.Key.AkademikYil, donemGrup.Key.Donem)] 
+									: 0.0;
+								var donemAGNOColor = donemAGNO >= 2.50 ? "#66ff99" : (donemAGNO >= 2.00 ? "#ffcc99" : "#ff6666");
+
+								<div class="card mb-3">
+									<div class="card-header">
+										<h6 class="mb-0">@donemGrup.Key.AkademikYil-@donemAdi Dönemi - AGNO: <strong style="color: @donemAGNOColor;">@donemAGNO.ToString("F2")</strong></h6>
+									</div>
+									<div class="card-body">
+										<div class="table-responsive">
+											<table class="table table-sm">
+												<thead>
+													<tr>
+														<th>Ders Adı</th>
+														<th>Kredi</th>
+														<th>Harf Notu</th>
+													</tr>
+												</thead>
+												<tbody>
+													@foreach (var kayit in donemGrup.OrderBy(k => transkriptDersMap.ContainsKey(k.DersProgramiId) ? transkriptDersMap[k.DersProgramiId].DersAdi : ""))
+													{
+														var ders = transkriptDersMap.ContainsKey(kayit.DersProgramiId) ? transkriptDersMap[kayit.DersProgramiId] : null;
+														<tr>
+															<td>@(ders?.DersAdi ?? "Bilinmeyen Ders")</td>
+															<td>@kayit.Kredi</td>
+															<td>
+																@if (!string.IsNullOrEmpty(kayit.HarfNotu))
+																{
+																	<span class="badge bg-primary">@kayit.HarfNotu</span>
+																}
+																else
+																{
+																	<span class="text-muted">-</span>
+																}
+															</td>
+														</tr>
+													}
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</div>
+							}
+						}
+						else
+						{
+							<p class="text-muted text-center py-4">Henüz transkript kaydı bulunmamaktadır.</p>
+						}
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+	<script>
+		// Not güncelleme formları için
+		document.querySelectorAll('.not-guncelle-form').forEach(form => {
+			form.addEventListener('submit', function(e) {
+				e.preventDefault();
+				var kayitId = this.dataset.kayitId;
+				var vizeInput = this.querySelector('.vize-input-' + kayitId);
+				var finalInput = this.querySelector('.final-input-' + kayitId);
+				var butInput = this.querySelector('.but-input-' + kayitId);
+				
+				var vizeNot = document.querySelector('.vize-' + kayitId).value;
+				var finalNot = document.querySelector('.final-' + kayitId).value;
+				var butNot = document.querySelector('.but-' + kayitId).value;
+				
+				vizeInput.value = vizeNot || '';
+				finalInput.value = finalNot || '';
+				butInput.value = butNot || '';
+				
+				if (confirm('Notları güncellemek istediğinizden emin misiniz?')) {
+					this.submit();
+				}
+			});
+		});
+	</script>
+</body>
+</html>

@@ -48,6 +48,11 @@
 		color: white;
 	}
 
+	.badge-but {
+		background-color: #dc3545;
+		color: white;
+	}
+
 	.no-exam {
 		color: #999;
 		font-style: italic;
@@ -81,6 +86,9 @@
 			
 			@if (dersSinavTarihleri != null && dersSinavTarihleri.Any())
 			{
+				// Herhangi bir ders için büte kaldı mı kontrol et
+				var buteKaldigiDersVarMi = dersSinavTarihleri.Any(d => d.ButeKaldiMi == true);
+				
 				<h3 style="margin-top: 30px; margin-bottom: 20px; color: #333;">Ders Bazında Sınav Tarihleri</h3>
 				<div class="table-responsive">
 					<table class="table table-striped">
@@ -90,6 +98,10 @@
 								<th>Kredi</th>
 								<th>Vize Tarihi</th>
 								<th>Final Tarihi</th>
+								@if (buteKaldigiDersVarMi)
+								{
+									<th>Bütünleme Tarihi</th>
+								}
 							</tr>
 						</thead>
 						<tbody>
@@ -136,6 +148,30 @@
 										<span class="no-exam">Henüz belirlenmedi</span>
 									}
 								</td>
+								@if (buteKaldigiDersVarMi)
+								{
+									<td>
+										@if (ders.ButeKaldiMi == true)
+										{
+											@if (ders.ButTarihi != null)
+											{
+												<div class="exam-date">@(((DateTime)ders.ButTarihi.Tarih).ToString("dd.MM.yyyy"))</div>
+												@if (!string.IsNullOrEmpty(ders.ButTarihi.Saat))
+												{
+													<div class="exam-time">@ders.ButTarihi.Saat</div>
+												}
+												@if (!string.IsNullOrEmpty(ders.ButTarihi.Salon))
+												{
+													<div class="exam-time">Salon: @ders.ButTarihi.Salon</div>
+												}
+											}
+											else
+											{
+												<span class="no-exam">Henüz belirlenmedi</span>
+											}
+										}
+									</td>
+								}
 							</tr>
 							}
 						}

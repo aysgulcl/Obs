@@ -17,4 +17,21 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts\TRG_PreventRequiredCourseModification.sql" />
+    <EmbeddedResource Include="Scripts\SP_GetOgrenciTranskript.sql" />
+    <EmbeddedResource Include="Scripts\SP_GetDersKayitIstatistikleri.sql" />
+    <EmbeddedResource Include="Scripts\SP_HesaplaOgrenciAGNO.sql" />
+    <EmbeddedResource Include="Scripts\SP_GetAktifDonemOgrencileri.sql" />
+    <EmbeddedResource Include="Scripts\SP_GetDersOgrenciListesi.sql" />
+    <EmbeddedResource Include="Scripts\TRG_UpdateOgrenciOrtalama.sql" />
+    <EmbeddedResource Include="Scripts\TRG_UpdateOgrenciDonemAGNO.sql" />
+    <EmbeddedResource Include="Scripts\TRG_AuditOgrenciDersKayitlari.sql" />
+    <EmbeddedResource Include="Scripts\TRG_DatabaseAudit.sql" />
+    <EmbeddedResource Include="Scripts\VW_OgrenciDersDetaylari.sql" />
+    <EmbeddedResource Include="Scripts\FN_GetHarfNotuKatsayisi.sql" />
+    <EmbeddedResource Include="Scripts\FN_GetOgrenciToplamKredi.sql" />
+    <EmbeddedResource Include="Scripts\FN_GetDersOgrenciListesi.sql" />
+  </ItemGroup>
+
 </Project>

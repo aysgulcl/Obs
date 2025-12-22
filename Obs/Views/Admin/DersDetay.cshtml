@@ -1,0 +1,276 @@
+@{
+	ViewData["Title"] = "Ders Detay";
+	Layout = null;
+}
+@using Obs.Models
+
+@{
+	var ders = ViewBag.Ders as DersProgrami;
+	var donemOgrenciDetaylari = ViewBag.DonemOgrenciDetaylari as Dictionary<int, List<object>> ?? new Dictionary<int, List<object>>();
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+			min-height: 100vh;
+		}
+
+		.admin-container {
+			max-width: 1400px;
+			margin: 0 auto;
+		}
+
+		.page-header {
+			background-color: #ffffff;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			text-align: center;
+		}
+
+		.page-header h1 {
+			color: #333;
+			margin: 0;
+			font-size: 2rem;
+		}
+
+		.back-btn {
+			position: absolute;
+			top: 20px;
+			left: 20px;
+			background-color: #ff66b2;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+			transition: all 0.3s ease;
+		}
+
+		.back-btn:hover {
+			background-color: #ff3385;
+			color: white;
+			transform: translateY(-2px);
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+		}
+
+		.card {
+			border: none;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			overflow: hidden;
+		}
+
+		.card-header {
+			background: linear-gradient(135deg, #66b3ff 0%, #99ccff 100%);
+			color: white;
+			padding: 20px;
+			border: none;
+			font-weight: bold;
+		}
+
+		.card-body {
+			background-color: #ffffff;
+			padding: 30px;
+		}
+
+		.table {
+			background-color: #ffffff;
+			border-radius: 8px;
+			overflow: hidden;
+		}
+
+		.table thead {
+			background: linear-gradient(135deg, #99ccff 0%, #cce5ff 100%);
+			color: #333;
+		}
+
+		.table thead th {
+			border: none;
+			padding: 15px;
+			font-weight: 600;
+		}
+
+		.table tbody tr {
+			border-bottom: 1px solid #e0f0ff;
+			transition: background-color 0.3s ease;
+		}
+
+		.table tbody tr:hover {
+			background-color: #f0f8ff;
+		}
+
+		.table tbody td {
+			padding: 15px;
+			vertical-align: middle;
+		}
+
+		.badge {
+			padding: 6px 12px;
+			border-radius: 20px;
+			font-size: 0.85rem;
+			font-weight: 500;
+		}
+
+		.badge.bg-success {
+			background-color: #66ff99 !important;
+			color: #333;
+		}
+
+		.badge.bg-danger {
+			background-color: #ff3366 !important;
+			color: white;
+		}
+
+		.badge.bg-secondary {
+			background-color: #999 !important;
+			color: white;
+		}
+
+		.student-link {
+			color: #66b3ff;
+			text-decoration: none;
+			font-weight: bold;
+			cursor: pointer;
+			transition: color 0.3s ease;
+		}
+
+		.student-link:hover {
+			color: #3399ff;
+			text-decoration: underline;
+		}
+
+		@@media (max-width: 768px) {
+			.back-btn {
+				position: relative;
+				top: 0;
+				left: 0;
+				margin-bottom: 20px;
+				display: inline-block;
+			}
+
+			.table-responsive {
+				overflow-x: auto;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="admin-container">
+		<a asp-action="DersRaporu" asp-controller="Admin" class="back-btn">← Geri Dön</a>
+
+		<div class="page-header">
+			<h1>📚 Ders Detay: @(ders?.DersAdi ?? "Bilinmeyen Ders")</h1>
+			<p style="color: #666; margin-top: 10px;">Bu dersi alan öğrencilerin listesi</p>
+		</div>
+
+		@if (TempData["Success"] != null)
+		{
+			<div class="alert alert-success">@TempData["Success"]</div>
+		}
+
+		@if (TempData["Error"] != null)
+		{
+			<div class="alert alert-danger">@TempData["Error"]</div>
+		}
+
+		<!-- Dönemlere Göre Öğrenci Listeleri -->
+		@for (int donem = 1; donem <= 8; donem++)
+		{
+			var ogrenciDetaylari = donemOgrenciDetaylari.ContainsKey(donem) ? donemOgrenciDetaylari[donem] : new List<object>();
+			
+			@if (ogrenciDetaylari.Any())
+			{
+				<div class="card">
+					<div class="card-header">
+						<h5 class="mb-0">@donem. Dönem - Geçen/Kalan Öğrenciler</h5>
+					</div>
+					<div class="card-body">
+						<div class="table-responsive">
+							<table class="table">
+								<thead>
+									<tr>
+										<th>Öğrenci Adı</th>
+										<th>Öğrenci Numarası</th>
+										<th>Not</th>
+										<th>Harf Notu</th>
+										<th>Durum</th>
+									</tr>
+								</thead>
+								<tbody>
+									@foreach (dynamic ogrenci in ogrenciDetaylari)
+									{
+										<tr>
+											<td>
+												<a asp-action="OgrenciDetay" asp-controller="Admin" asp-route-studentId="@ogrenci.StudentId" 
+												   class="student-link">
+													@ogrenci.OgrenciAdi
+												</a>
+											</td>
+											<td><strong>@ogrenci.OgrenciNo</strong></td>
+											<td>
+												@if (ogrenci.HamNot != null)
+												{
+													<span class="badge bg-info">@ogrenci.HamNot</span>
+												}
+												else if (!string.IsNullOrEmpty(ogrenci.Not) && ogrenci.Not != "-")
+												{
+													<span>@ogrenci.Not</span>
+												}
+												else
+												{
+													<span class="text-muted">-</span>
+												}
+											</td>
+											<td>
+												@if (!string.IsNullOrEmpty(ogrenci.HarfNotu) && ogrenci.HarfNotu != "-")
+												{
+													<span class="badge bg-primary">@ogrenci.HarfNotu</span>
+												}
+												else
+												{
+													<span class="text-muted">-</span>
+												}
+											</td>
+											<td>
+												<span class="badge" style="background-color: @ogrenci.DurumRenk; color: @(ogrenci.Durum == "Kaldı" ? "white" : "#333");">
+													@ogrenci.Durum
+												</span>
+											</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+			}
+		}
+
+		@if (!donemOgrenciDetaylari.Any(d => d.Value.Any()))
+		{
+			<div class="card">
+				<div class="card-body">
+					<div class="text-center" style="padding: 40px; color: #999;">
+						<p style="font-size: 1.1rem;">Bu dersi geçen veya kalan öğrenci bulunmamaktadır.</p>
+					</div>
+				</div>
+			</div>
+		}
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

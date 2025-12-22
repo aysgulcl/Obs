@@ -1,0 +1,420 @@
+@{
+	ViewData["Title"] = "Ders Raporu";
+	Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+			min-height: 100vh;
+		}
+
+		.admin-container {
+			max-width: 1400px;
+			margin: 0 auto;
+		}
+
+		.donem-row {
+			margin-bottom: 20px;
+		}
+
+		.donem-col {
+			padding: 0 15px;
+			animation: fadeInUp 0.6s ease-out both;
+		}
+
+		.donem-col:nth-child(1) {
+			animation-delay: 0.1s;
+		}
+
+		.donem-col:nth-child(2) {
+			animation-delay: 0.2s;
+		}
+
+		.donem-col .card {
+			margin-bottom: 0;
+			height: 100%;
+			transition: all 0.3s ease;
+		}
+
+		.donem-col .card:hover {
+			transform: translateY(-5px);
+			box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
+		}
+
+		.page-header {
+			background-color: #ffffff;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			text-align: center;
+			animation: fadeInDown 0.8s ease-out;
+		}
+
+		.page-header h1 {
+			color: #333;
+			margin: 0;
+			font-size: 2rem;
+			animation: fadeIn 1s ease-out 0.2s both;
+		}
+
+		.back-btn {
+			position: absolute;
+			top: 20px;
+			left: 20px;
+			background-color: #ff66b2;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+			transition: all 0.3s ease;
+			animation: fadeInLeft 0.6s ease-out;
+		}
+
+		.back-btn:hover {
+			background-color: #ff3385;
+			color: white;
+			transform: translateY(-2px) scale(1.05);
+			box-shadow: 0 6px 12px rgba(255, 51, 133, 0.4);
+		}
+
+		.card {
+			border: none;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			overflow: hidden;
+		}
+
+		.card-header {
+			background: linear-gradient(135deg, #66b3ff 0%, #99ccff 100%);
+			color: white;
+			padding: 20px;
+			border: none;
+			font-weight: bold;
+			transition: all 0.3s ease;
+			position: relative;
+			overflow: hidden;
+		}
+
+		.card-header::before {
+			content: '';
+			position: absolute;
+			top: 0;
+			left: -100%;
+			width: 100%;
+			height: 100%;
+			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+			transition: left 0.5s;
+		}
+
+		.card:hover .card-header::before {
+			left: 100%;
+		}
+
+		.card:hover .card-header {
+			background: linear-gradient(135deg, #5aa3e6 0%, #8bb8e6 100%);
+		}
+
+		.card-body {
+			background-color: #ffffff;
+			padding: 30px;
+		}
+
+		.table {
+			background-color: #ffffff;
+			border-radius: 8px;
+			overflow: hidden;
+		}
+
+		.table thead {
+			background: linear-gradient(135deg, #99ccff 0%, #cce5ff 100%);
+			color: #333;
+		}
+
+		.table thead th {
+			border: none;
+			padding: 15px;
+			font-weight: 600;
+		}
+
+		.table tbody tr {
+			border-bottom: 1px solid #e0f0ff;
+			transition: all 0.3s ease;
+			animation: fadeInRow 0.5s ease-out both;
+		}
+
+		.table tbody tr:nth-child(1) {
+			animation-delay: 0.1s;
+		}
+
+		.table tbody tr:nth-child(2) {
+			animation-delay: 0.15s;
+		}
+
+		.table tbody tr:nth-child(3) {
+			animation-delay: 0.2s;
+		}
+
+		.table tbody tr:nth-child(4) {
+			animation-delay: 0.25s;
+		}
+
+		.table tbody tr:nth-child(5) {
+			animation-delay: 0.3s;
+		}
+
+		.table tbody tr:nth-child(n+6) {
+			animation-delay: 0.35s;
+		}
+
+		.table tbody tr:hover {
+			background-color: #f0f8ff;
+			transform: scale(1.01);
+			box-shadow: 0 2px 8px rgba(102, 179, 255, 0.2);
+		}
+
+		.table tbody td {
+			padding: 15px;
+			vertical-align: middle;
+		}
+
+		.badge {
+			padding: 6px 12px;
+			border-radius: 20px;
+			font-size: 0.85rem;
+			font-weight: 500;
+			transition: all 0.3s ease;
+			display: inline-block;
+			animation: fadeInScale 0.4s ease-out both;
+		}
+
+		.badge.bg-primary {
+			background-color: #66b3ff !important;
+			color: white;
+		}
+
+		.badge.bg-success {
+			background-color: #66ff99 !important;
+			color: #333;
+		}
+
+		.badge.bg-danger {
+			background-color: #ff3366 !important;
+			color: white;
+		}
+
+		.badge:hover {
+			transform: scale(1.1);
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+		}
+
+		.table tbody tr:hover .badge {
+			animation: pulse 1s ease-in-out infinite;
+		}
+
+		/* Animasyonlar */
+		@@keyframes fadeInDown {
+			from {
+				opacity: 0;
+				transform: translateY(-30px);
+			}
+			to {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		}
+
+		@@keyframes fadeIn {
+			from {
+				opacity: 0;
+			}
+			to {
+				opacity: 1;
+			}
+		}
+
+		@@keyframes fadeInLeft {
+			from {
+				opacity: 0;
+				transform: translateX(-30px);
+			}
+			to {
+				opacity: 1;
+				transform: translateX(0);
+			}
+		}
+
+		@@keyframes fadeInUp {
+			from {
+				opacity: 0;
+				transform: translateY(30px);
+			}
+			to {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		}
+
+		@@keyframes fadeInRow {
+			from {
+				opacity: 0;
+				transform: translateX(-20px);
+			}
+			to {
+				opacity: 1;
+				transform: translateX(0);
+			}
+		}
+
+		@@keyframes fadeInScale {
+			from {
+				opacity: 0;
+				transform: scale(0.8);
+			}
+			to {
+				opacity: 1;
+				transform: scale(1);
+			}
+		}
+
+		@@keyframes pulse {
+			0%, 100% {
+				transform: scale(1);
+			}
+			50% {
+				transform: scale(1.05);
+			}
+		}
+
+		.btn-primary {
+			transition: all 0.3s ease;
+		}
+
+		.btn-primary:hover {
+			transform: translateY(-2px) scale(1.05);
+			box-shadow: 0 4px 12px rgba(102, 179, 255, 0.4);
+		}
+
+		@@media (max-width: 768px) {
+			.back-btn {
+				position: relative;
+				top: 0;
+				left: 0;
+				margin-bottom: 20px;
+				display: inline-block;
+			}
+
+			.table-responsive {
+				overflow-x: auto;
+			}
+
+			.donem-col {
+				padding: 0 10px;
+				margin-bottom: 20px;
+			}
+
+			.donem-row {
+				margin-bottom: 0;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="admin-container">
+		<a asp-action="Raporlar" asp-controller="Admin" class="back-btn">← Geri Dön</a>
+
+		<div class="page-header">
+			<h1>📚 Ders Raporu</h1>
+			<p style="color: #666; margin-top: 10px;">Derslerin öğrenci sayıları ve başarı durumları</p>
+		</div>
+
+		@{
+			var donemDersRaporlari = ViewBag.DonemDersRaporlari as Dictionary<int, List<object>> ?? new Dictionary<int, List<object>>();
+		}
+
+		<!-- Dönemlere Göre Ders Listeleri - 2'şer yan yana -->
+		<div class="container-fluid px-0">
+			@for (int donem = 1; donem <= 8; donem += 2)
+			{
+				<div class="row donem-row">
+					@for (int i = 0; i < 2 && (donem + i) <= 8; i++)
+					{
+						var currentDonem = donem + i;
+						var dersRaporlari = donemDersRaporlari.ContainsKey(currentDonem) ? donemDersRaporlari[currentDonem] : new List<object>();
+						
+						<div class="col-md-6 donem-col">
+							<div class="card">
+								<div class="card-header">
+									<h5 class="mb-0">@currentDonem. Dönem Dersleri</h5>
+								</div>
+								<div class="card-body">
+									@if (dersRaporlari.Any())
+									{
+										<div class="table-responsive">
+											<table class="table">
+												<thead>
+													<tr>
+														<th>Ders Adı</th>
+														<th>Toplam Öğrenci</th>
+														<th>Geçen</th>
+														<th>Kalan</th>
+														<th>İşlem</th>
+													</tr>
+												</thead>
+												<tbody>
+													@foreach (dynamic ders in dersRaporlari)
+													{
+														<tr>
+															<td><strong>@ders.DersAdi</strong></td>
+															<td>
+																<span class="badge bg-primary">@ders.ToplamOgrenciSayisi</span>
+															</td>
+															<td>
+																<span class="badge bg-success">@ders.GecenOgrenciSayisi</span>
+															</td>
+															<td>
+																<span class="badge bg-danger">@ders.KalanOgrenciSayisi</span>
+															</td>
+															<td>
+																<a asp-action="DersDetay" asp-controller="Admin" asp-route-dersProgramiId="@ders.DersProgramiId" 
+																   class="btn btn-primary btn-sm" style="background-color: #66b3ff; border-color: #66b3ff;">
+																	📋 Detay
+																</a>
+															</td>
+														</tr>
+													}
+												</tbody>
+											</table>
+										</div>
+									}
+									else
+									{
+										<div class="text-center" style="padding: 40px; color: #999;">
+											<p style="font-size: 1.1rem;">Bu dönemde henüz ders bulunmamaktadır.</p>
+										</div>
+									}
+								</div>
+							</div>
+						</div>
+					}
+				</div>
+			}
+		</div>
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

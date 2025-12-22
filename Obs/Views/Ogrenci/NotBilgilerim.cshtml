@@ -37,6 +37,22 @@
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Kredi</th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Vize<br/><small class="text-muted">(%40)</small></th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Final<br/><small class="text-muted">(%60)</small></th>
+							@{
+								// Bütünleme kolonunu sadece herhangi bir ders için bütünleme notu varsa göster
+								var butNotVarMi = false;
+								foreach (var not in notlar)
+								{
+									if (not.ButNot != null)
+									{
+										butNotVarMi = true;
+										break;
+									}
+								}
+							}
+							@if (butNotVarMi)
+							{
+								<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Bütünleme<br/><small class="text-muted" style="color: #dc3545;">(Büt)</small></th>
+							}
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Harf Notu</th>
 							<th style="padding: 12px; border-bottom: 2px solid #dee2e6;">Durum</th>
 						</tr>
@@ -116,6 +132,24 @@
 										<span class="text-muted">-</span>
 									}
 								</td>
+								@if (butNotVarMi)
+								{
+									<td style="padding: 12px; text-align: center;">
+										@if (not.ButNot != null)
+										{
+											<div>
+												<span style="font-weight: bold; font-size: 1.1rem; color: #dc3545;">@not.ButNot</span>
+											</div>
+											<div style="font-size: 0.75rem; color: #dc3545; margin-top: 3px; font-weight: 600;">
+												Bütünleme
+											</div>
+										}
+										else
+										{
+											<span class="text-muted">-</span>
+										}
+									</td>
+								}
 								<td style="padding: 12px; text-align: center;">
 									<span class="@harfNotuClass">@harfNotu</span>
 								</td>

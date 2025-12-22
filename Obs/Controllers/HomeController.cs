@@ -7,12 +7,6 @@ namespace Obs.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly ILogger<HomeController> _logger;
-
-        public HomeController(ILogger<HomeController> logger)
-        {
-            _logger = logger;
-        }
 
         [AllowAnonymous]
         public IActionResult Index()
@@ -21,11 +15,6 @@ namespace Obs.Controllers
             {
                 return RedirectToAction("Login", "Account");
             }
-            return View();
-        }
-
-        public IActionResult Privacy()
-        {
             return View();
         }
 

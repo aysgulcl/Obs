@@ -31,240 +31,268 @@ namespace Obs.Controllers
 
 		public async Task<IActionResult> Index()
 		{
-			var user = await _userManager.GetUserAsync(User);
-			if (user == null)
+			try
 			{
-				return RedirectToAction("Login", "Account");
-			}
-
-			// Aktif akademik yıl ve dönemi belirle
-			var (mevcutYil, mevcutDonem) = await GetAktifDonemAsync();
-
-			// ÖNEMLİ: Admin tarafından bu öğretmene atanan TÜM dersleri çek
-			// Sınıf kontrolü yapmadan, sadece öğretmen ID'sine göre dersleri göster
-			var ogretmenDersleri = await _context.DersProgramlari
-				.Where(d => d.OgretmenId == user.Id)
-				.ToListAsync();
-
-			// Müfredat bilgilerini al (kredi ve seçmeli bilgisi için)
-			var krediHaritasi = DefaultKrediHaritasi();
-			
-			// Her ders için müfredat bilgilerini güncelle
-			foreach (var ders in ogretmenDersleri)
-			{
-				// Dersin sınıfını kullanarak kredi bilgisini müfredattan al (varsa)
-				if (!string.IsNullOrEmpty(ders.Sinif) && krediHaritasi.ContainsKey(ders.Sinif) && krediHaritasi[ders.Sinif].ContainsKey(ders.DersAdi))
+				var user = await _userManager.GetUserAsync(User);
+				if (user == null)
 				{
-					ders.Kredi = krediHaritasi[ders.Sinif][ders.DersAdi];
+					return RedirectToAction("Login", "Account");
 				}
+
+				// Aktif akademik yıl ve dönemi belirle
+				var (mevcutYil, mevcutDonem) = await GetAktifDonemAsync();
+
+				// ÖNEMLİ: Admin tarafından bu öğretmene atanan TÜM dersleri çek
+				// Sınıf kontrolü yapmadan, sadece öğretmen ID'sine göre dersleri göster
+				var ogretmenDersleri = await _context.DersProgramlari
+					.Where(d => d.OgretmenId == user.Id)
+					.ToListAsync();
+
+				// Müfredat bilgilerini al (kredi ve seçmeli bilgisi için)
+				var krediHaritasi = DefaultKrediHaritasi();
 				
-				// Seçmeli bilgisini güncelle
-				if (string.IsNullOrEmpty(ders.DersAdi))
-					continue;
+				// Her ders için müfredat bilgilerini güncelle
+				foreach (var ders in ogretmenDersleri)
+				{
+					// Dersin sınıfını kullanarak kredi bilgisini müfredattan al (varsa)
+					if (!string.IsNullOrEmpty(ders.Sinif) && krediHaritasi.ContainsKey(ders.Sinif) && krediHaritasi[ders.Sinif].ContainsKey(ders.DersAdi))
+					{
+						ders.Kredi = krediHaritasi[ders.Sinif][ders.DersAdi];
+					}
 					
-				ders.IsSecmeli = ders.DersAdi.Contains("Seçmeli", StringComparison.OrdinalIgnoreCase) || 
-				                 ders.DersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase);
-			}
-			
-			// Duplicate'leri kaldır (aynı ders adı ve dönem kombinasyonu)
-			// ÖNEMLİ: Öğretmenin kendi dersini öncelikli olarak seç (DersNotlari action'ı için doğru ID'yi kullanmak için)
-			var dersGruplari = ogretmenDersleri
-				.GroupBy(d => new { d.DersAdi, d.Donem })
-				.Select(g => g
-					.OrderByDescending(d => d.OgretmenId == user.Id) // Önce öğretmenin kendi dersini seç
-					.ThenByDescending(d => d.Id > 0) // Sonra geçerli ID'ye sahip dersleri seç
-					.First())
-				.OrderBy(d => d.Donem)
-				.ThenBy(d => d.DersAdi)
-				.ToList();
-			
-			// Filtrelenmiş dersler listesini de oluştur (öğrenci sayısı hesaplama için)
-			var filtrelenmisDersler = ogretmenDersleri;
-
-			// Tüm öğrencileri getir ve ders alma işlemini tamamlamış olanları belirle
-			var tumOgrenciler = await _userManager.GetUsersInRoleAsync("Ogrenci");
-			var tamamlamisOgrenciIds = new HashSet<string>();
-			
-			// Müfredat derslerini al (DefaultKrediHaritasi'ndan) - ders alma tamamlama kontrolü için
-			// krediHaritasi zaten yukarıda tanımlı, tekrar kullan
-			var mufredatDersleriForCheck = krediHaritasi.ToDictionary(
-				kvp => kvp.Key,
-				kvp => new HashSet<string>(kvp.Value.Keys, StringComparer.OrdinalIgnoreCase)
-			);
-
-			foreach (var ogrenci in tumOgrenciler)
-			{
-				if (ogrenci == null || string.IsNullOrEmpty(ogrenci.Sinif) || string.IsNullOrEmpty(ogrenci.Bolum))
-					continue;
-
-				// Bu öğrencinin aktif dönem için kayıtlarını al
-				var ogrenciKayitlari = await _context.OgrenciDersKayitlari
-					.Where(k => k.StudentId == ogrenci.Id && 
-					           k.AkademikYil == mevcutYil && 
-					           k.Donem == mevcutDonem)
-					.ToListAsync();
-
-				if (!ogrenciKayitlari.Any())
-					continue; // Hiç kayıt yok
-
-				// Öğrencinin sınıfına göre zorunlu dersleri bul
-				if (!mufredatDersleriForCheck.ContainsKey(ogrenci.Sinif))
-					continue;
-
-				var zorunluDersler = await _context.DersProgramlari
-					.Where(d => d.Bolum == ogrenci.Bolum && 
-					           d.Sinif == ogrenci.Sinif && 
-					           d.Donem == mevcutDonem &&
-					           !d.IsSecmeli &&
-					           mufredatDersleriForCheck[ogrenci.Sinif].Contains(d.DersAdi))
-					.ToListAsync();
-
-				// Eski dummy dersleri filtrele
-				zorunluDersler = zorunluDersler
-					.Where(d => !d.DersAdi.StartsWith("Ders ") && 
-					           !(d.DersAdi.Length <= 5 && Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")) &&
-					           !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase))
+					// Seçmeli bilgisini güncelle
+					if (string.IsNullOrEmpty(ders.DersAdi))
+						continue;
+						
+					ders.IsSecmeli = ders.DersAdi.Contains("Seçmeli", StringComparison.OrdinalIgnoreCase) || 
+					                 ders.DersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase);
+				}
+				
+				// Duplicate'leri kaldır (aynı ders adı ve dönem kombinasyonu)
+				// ÖNEMLİ: Öğretmenin kendi dersini öncelikli olarak seç (DersNotlari action'ı için doğru ID'yi kullanmak için)
+				var dersGruplari = ogretmenDersleri
+					.GroupBy(d => new { d.DersAdi, d.Donem })
+					.Select(g => g
+						.OrderByDescending(d => d.OgretmenId == user.Id) // Önce öğretmenin kendi dersini seç
+						.ThenByDescending(d => d.Id > 0) // Sonra geçerli ID'ye sahip dersleri seç
+						.First())
+					.OrderBy(d => d.Donem)
+					.ThenBy(d => d.DersAdi)
 					.ToList();
-
-				// Öğrencinin aldığı derslerin ID'lerini al
-				var alinanDersIds = ogrenciKayitlari.Select(k => k.DersProgramiId).ToHashSet();
-
-				// Tüm zorunlu dersleri almış mı kontrol et
-				var tumZorunluAlinmis = zorunluDersler.All(z => alinanDersIds.Contains(z.Id));
-
-				if (!tumZorunluAlinmis)
-					continue; // Tüm zorunlu dersleri almamış
-
-				// Kredi kontrolü
-				var ogrenciSinifNumarasi = ParseSinif(ogrenci.Sinif);
-				var zorunluKredi = ogrenciKayitlari
-					.Where(k => zorunluDersler.Any(z => z.Id == k.DersProgramiId))
-					.Sum(k => k.Kredi);
-
-				var secmeliKredi = ogrenciKayitlari
-					.Where(k => !zorunluDersler.Any(z => z.Id == k.DersProgramiId))
-					.Sum(k => k.Kredi);
-
-				var toplamKredi = zorunluKredi + secmeliKredi;
-
-				// 1-2. sınıf: Sadece zorunlu dersler = 30 kredi
-				if (ogrenciSinifNumarasi == 1 || ogrenciSinifNumarasi == 2)
-				{
-					if (zorunluKredi == 30)
-					{
-						tamamlamisOgrenciIds.Add(ogrenci.Id);
-					}
-				}
-				// 3-4. sınıf: Zorunlu + seçmeli = 30 kredi
-				else if (ogrenciSinifNumarasi == 3 || ogrenciSinifNumarasi == 4)
-				{
-					if (toplamKredi == 30 && secmeliKredi >= 9) // En az 3 seçmeli ders (3x3=9 kredi)
-					{
-						tamamlamisOgrenciIds.Add(ogrenci.Id);
-					}
-				}
-			}
-
-			// Her ders için öğrenci sayısını hesapla - SADECE DERS ALMA İŞLEMİNİ TAMAMLAYAN ÖĞRENCİLER
-			var dersler = new List<object>();
-			var tumDersProgramiIds = new List<int>(); // Tüm derslerin DersProgramiId'lerini topla
-
-			foreach (var ders in dersGruplari)
-			{
-				// Bu ders adına sahip tüm DersProgramiId'lerini bul (Donem kontrolü yapmadan, öğretmen ID'sine bakmadan)
-				// ÖNEMLİ: AdminController'daki mantıkla aynı - ders adına göre tüm ID'leri bul
-				var dersProgramiIds = new List<int>();
 				
-				// ÖNEMLİ: Öğretmenin kendi dersinin ID'sini öncelikli olarak ekle (DersNotlari action'ı için)
-				// Veritabanında bu ders adına sahip tüm dersleri bul
-				var dbDersler = await _context.DersProgramlari
-					.Where(dp => dp.DersAdi == ders.DersAdi && 
-					            dp.Sinif == ders.Sinif && 
-					            dp.Bolum == ders.Bolum)
-					.OrderByDescending(dp => dp.OgretmenId == user.Id) // Önce öğretmenin kendi dersini seç
-					.ThenByDescending(dp => dp.Id > 0) // Sonra geçerli ID'ye sahip dersleri seç
-					.Select(dp => dp.Id)
-					.ToListAsync();
-				
-				// Öğretmenin kendi dersinin ID'sini öncelikli olarak ekle
-				if (dbDersler.Any())
-				{
-					dersProgramiIds.Add(dbDersler.First()); // Öğretmenin kendi dersinin ID'si
-					dersProgramiIds.AddRange(dbDersler.Skip(1)); // Diğer derslerin ID'leri
-				}
-				else if (ders.Id > 0)
-				{
-					// Eğer veritabanında ders bulunamazsa, mevcut dersin ID'sini kullan
-					dersProgramiIds.Add(ders.Id);
-				}
-				
-				dersProgramiIds = dersProgramiIds.Distinct().ToList();
+				// Filtrelenmiş dersler listesini de oluştur (öğrenci sayısı hesaplama için)
+				var filtrelenmisDersler = ogretmenDersleri;
 
-				tumDersProgramiIds.AddRange(dersProgramiIds);
+				// Tüm öğrencileri getir ve ders alma işlemini tamamlamış olanları belirle
+				var tumOgrenciler = await _userManager.GetUsersInRoleAsync("Ogrenci");
+				var tamamlamisOgrenciIds = new HashSet<string>();
+				
+				// Müfredat derslerini al (DefaultKrediHaritasi'ndan) - ders alma tamamlama kontrolü için
+				// krediHaritasi zaten yukarıda tanımlı, tekrar kullan
+				var mufredatDersleriForCheck = krediHaritasi.ToDictionary(
+					kvp => kvp.Key,
+					kvp => new HashSet<string>(kvp.Value.Keys, StringComparer.OrdinalIgnoreCase)
+				);
 
-				// Bu derse kayıtlı tüm öğrencileri say (AdminController'daki mantıkla aynı)
-				// ÖNEMLİ: tamamlamisOgrenciIds kontrolünü kaldırdık çünkü bu kontrol çok katı
-				// Öğrenci sayısı, öğrenciler ders alma işlemini yapıp dersi kaydettiyse ona göre artıyor
-				var toplamOgrenciSayisi = 0;
-				if (dersProgramiIds.Any())
+				foreach (var ogrenci in tumOgrenciler)
 				{
-					toplamOgrenciSayisi = await _context.OgrenciDersKayitlari
-						.Where(k => dersProgramiIds.Contains(k.DersProgramiId) && 
+					if (ogrenci == null || string.IsNullOrEmpty(ogrenci.Sinif) || string.IsNullOrEmpty(ogrenci.Bolum))
+						continue;
+
+					// Bu öğrencinin aktif dönem için kayıtlarını al
+					var ogrenciKayitlari = await _context.OgrenciDersKayitlari
+						.Where(k => k.StudentId == ogrenci.Id && 
 						           k.AkademikYil == mevcutYil && 
 						           k.Donem == mevcutDonem)
-						.Select(k => k.StudentId)
-						.Distinct()
-						.CountAsync();
+						.ToListAsync();
+
+					if (!ogrenciKayitlari.Any())
+						continue; // Hiç kayıt yok
+
+					// Öğrencinin sınıfına göre zorunlu dersleri bul
+					if (!mufredatDersleriForCheck.ContainsKey(ogrenci.Sinif))
+						continue;
+
+					var zorunluDersler = await _context.DersProgramlari
+						.Where(d => d.Bolum == ogrenci.Bolum && 
+						           d.Sinif == ogrenci.Sinif && 
+						           d.Donem == mevcutDonem &&
+						           !d.IsSecmeli &&
+						           mufredatDersleriForCheck[ogrenci.Sinif].Contains(d.DersAdi))
+						.ToListAsync();
+
+					// Eski dummy dersleri filtrele
+					zorunluDersler = zorunluDersler
+						.Where(d => !d.DersAdi.StartsWith("Ders ") && 
+						           !(d.DersAdi.Length <= 5 && Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")) &&
+						           !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase))
+						.ToList();
+
+					// Öğrencinin aldığı derslerin ID'lerini al
+					var alinanDersIds = ogrenciKayitlari.Select(k => k.DersProgramiId).ToHashSet();
+
+					// Tüm zorunlu dersleri almış mı kontrol et
+					var tumZorunluAlinmis = zorunluDersler.All(z => alinanDersIds.Contains(z.Id));
+
+					if (!tumZorunluAlinmis)
+						continue; // Tüm zorunlu dersleri almamış
+
+					// Kredi kontrolü
+					var ogrenciSinifNumarasi = ParseSinif(ogrenci.Sinif);
+					var zorunluKredi = ogrenciKayitlari
+						.Where(k => zorunluDersler.Any(z => z.Id == k.DersProgramiId))
+						.Sum(k => k.Kredi);
+
+					var secmeliKredi = ogrenciKayitlari
+						.Where(k => !zorunluDersler.Any(z => z.Id == k.DersProgramiId))
+						.Sum(k => k.Kredi);
+
+					var toplamKredi = zorunluKredi + secmeliKredi;
+
+					// 1-2. sınıf: Sadece zorunlu dersler = 30 kredi
+					if (ogrenciSinifNumarasi == 1 || ogrenciSinifNumarasi == 2)
+					{
+						if (zorunluKredi == 30)
+						{
+							tamamlamisOgrenciIds.Add(ogrenci.Id);
+						}
+					}
+					// 3-4. sınıf: Zorunlu + seçmeli = 30 kredi
+					else if (ogrenciSinifNumarasi == 3 || ogrenciSinifNumarasi == 4)
+					{
+						if (toplamKredi == 30 && secmeliKredi >= 9) // En az 3 seçmeli ders (3x3=9 kredi)
+						{
+							tamamlamisOgrenciIds.Add(ogrenci.Id);
+						}
+					}
 				}
 
-				// ÖNEMLİ: Öğretmenin kendi dersini kullan (DersNotlari action'ı için doğru ID'yi kullanmak için)
-				// Öğretmenin kendi dersini veritabanından al (ID'nin geçerli olduğundan emin olmak için)
-				DersProgrami kullanilacakDers = ders;
-				if (dersProgramiIds.Any())
+				// Her ders için öğrenci sayısını hesapla - SADECE DERS ALMA İŞLEMİNİ TAMAMLAYAN ÖĞRENCİLER
+				var dersler = new List<object>();
+				var tumDersProgramiIds = new List<int>(); // Tüm derslerin DersProgramiId'lerini topla
+
+				foreach (var ders in dersGruplari)
 				{
-					// Öğretmenin kendi dersini veritabanından al
-					var ogretmeninDersi = await _context.DersProgramlari
-						.FirstOrDefaultAsync(dp => dersProgramiIds.Contains(dp.Id) && dp.OgretmenId == user.Id);
-					if (ogretmeninDersi != null && ogretmeninDersi.Id > 0)
+					// Bu ders adına sahip tüm DersProgramiId'lerini bul (Donem kontrolü yapmadan, öğretmen ID'sine bakmadan)
+					// ÖNEMLİ: AdminController'daki mantıkla aynı - ders adına göre tüm ID'leri bul
+					var dersProgramiIds = new List<int>();
+					
+					// ÖNEMLİ: Öğretmenin kendi dersinin ID'sini öncelikli olarak ekle (DersNotlari action'ı için)
+					// Veritabanında bu ders adına sahip tüm dersleri bul
+					var dbDersler = await _context.DersProgramlari
+						.Where(dp => dp.DersAdi == ders.DersAdi && 
+						            dp.Sinif == ders.Sinif && 
+						            dp.Bolum == ders.Bolum)
+						.OrderByDescending(dp => dp.OgretmenId == user.Id) // Önce öğretmenin kendi dersini seç
+						.ThenByDescending(dp => dp.Id > 0) // Sonra geçerli ID'ye sahip dersleri seç
+						.Select(dp => dp.Id)
+						.ToListAsync();
+					
+					// Öğretmenin kendi dersinin ID'sini öncelikli olarak ekle
+					if (dbDersler.Any())
 					{
-						kullanilacakDers = ogretmeninDersi;
+						dersProgramiIds.Add(dbDersler.First()); // Öğretmenin kendi dersinin ID'si
+						dersProgramiIds.AddRange(dbDersler.Skip(1)); // Diğer derslerin ID'leri
 					}
-					else if (ders.Id > 0 && ders.OgretmenId == user.Id)
+					else if (ders.Id > 0)
 					{
-						// Eğer öğretmenin kendi dersi bulunamazsa, mevcut ders objesini kullan
-						kullanilacakDers = ders;
+						// Eğer veritabanında ders bulunamazsa, mevcut dersin ID'sini kullan
+						dersProgramiIds.Add(ders.Id);
 					}
+					
+					dersProgramiIds = dersProgramiIds.Distinct().ToList();
+
+					tumDersProgramiIds.AddRange(dersProgramiIds);
+
+					// Bu derse kayıtlı tüm öğrencileri say (AdminController'daki mantıkla aynı)
+					// ÖNEMLİ: tamamlamisOgrenciIds kontrolünü kaldırdık çünkü bu kontrol çok katı
+					// Öğrenci sayısı, öğrenciler ders alma işlemini yapıp dersi kaydettiyse ona göre artıyor
+					var toplamOgrenciSayisi = 0;
+					if (dersProgramiIds.Any())
+					{
+						toplamOgrenciSayisi = await _context.OgrenciDersKayitlari
+							.Where(k => dersProgramiIds.Contains(k.DersProgramiId) && 
+							           k.AkademikYil == mevcutYil && 
+							           k.Donem == mevcutDonem)
+							.Select(k => k.StudentId)
+							.Distinct()
+							.CountAsync();
+					}
+
+					// ÖNEMLİ: Öğretmenin kendi dersini kullan (DersNotlari action'ı için doğru ID'yi kullanmak için)
+					// Öğretmenin kendi dersini veritabanından al (ID'nin geçerli olduğundan emin olmak için)
+					DersProgrami kullanilacakDers = ders;
+					if (dersProgramiIds.Any())
+					{
+						// Öğretmenin kendi dersini veritabanından al
+						var ogretmeninDersi = await _context.DersProgramlari
+							.FirstOrDefaultAsync(dp => dersProgramiIds.Contains(dp.Id) && dp.OgretmenId == user.Id);
+						if (ogretmeninDersi != null && ogretmeninDersi.Id > 0)
+						{
+							kullanilacakDers = ogretmeninDersi;
+						}
+						else if (ders.Id > 0 && ders.OgretmenId == user.Id)
+						{
+							// Eğer öğretmenin kendi dersi bulunamazsa, mevcut ders objesini kullan
+							kullanilacakDers = ders;
+						}
+					}
+					
+					// ID geçerli değilse bu dersi atla
+					if (kullanilacakDers.Id <= 0)
+					{
+						continue;
+					}
+					
+					dersler.Add(new
+					{
+						Ders = kullanilacakDers,
+						OgrenciSayisi = toplamOgrenciSayisi
+					});
 				}
-				
-				// ID geçerli değilse bu dersi atla
-				if (kullanilacakDers.Id <= 0)
-				{
-					continue;
-				}
-				
-				dersler.Add(new
-				{
-					Ders = kullanilacakDers,
-					OgrenciSayisi = toplamOgrenciSayisi
-				});
+
+				// Öğretmenin verdiği tüm derslere kayıtlı benzersiz öğrenci sayısını hesapla
+				var toplamBenzersizOgrenciSayisi = await _context.OgrenciDersKayitlari
+					.Where(k => tumDersProgramiIds.Contains(k.DersProgramiId) && 
+					           k.AkademikYil == mevcutYil && 
+					           k.Donem == mevcutDonem)
+					.Select(k => k.StudentId)
+					.Distinct()
+					.CountAsync();
+
+				// Sınav sonuç açıklama bildirimlerini kontrol et
+				var sinavBildirimleri = await GetSinavBildirimleriAsync(user.Id, mevcutYil, mevcutDonem);
+
+				ViewBag.Dersler = dersler;
+				ViewBag.ToplamBenzersizOgrenciSayisi = toplamBenzersizOgrenciSayisi;
+				ViewBag.SinavBildirimleri = sinavBildirimleri;
+				return View();
 			}
-
-			// Öğretmenin verdiği tüm derslere kayıtlı benzersiz öğrenci sayısını hesapla
-			var toplamBenzersizOgrenciSayisi = await _context.OgrenciDersKayitlari
-				.Where(k => tumDersProgramiIds.Contains(k.DersProgramiId) && 
-				           k.AkademikYil == mevcutYil && 
-				           k.Donem == mevcutDonem)
-				.Select(k => k.StudentId)
-				.Distinct()
-				.CountAsync();
-
-			// Sınav sonuç açıklama bildirimlerini kontrol et
-			var sinavBildirimleri = await GetSinavBildirimleriAsync(user.Id, mevcutYil, mevcutDonem);
-
-			ViewBag.Dersler = dersler;
-			ViewBag.ToplamBenzersizOgrenciSayisi = toplamBenzersizOgrenciSayisi;
-			ViewBag.SinavBildirimleri = sinavBildirimleri;
-			return View();
+			catch (Exception ex)
+			{
+				// Hata loglama - detaylı bilgi
+				var errorMessage = $"Öğretmen paneli yüklenirken hata: {ex.Message}";
+				if (ex.InnerException != null)
+				{
+					errorMessage += $" | İç Hata: {ex.InnerException.Message}";
+				}
+				errorMessage += $" | Tip: {ex.GetType().Name}";
+				
+				// TempData'ya hata mesajını kaydet
+				TempData["Error"] = errorMessage;
+				
+				// Development modunda exception'ı tekrar fırlat ki detaylı hata görünsün
+				// Production'da Login sayfasına yönlendir
+				var env = HttpContext.RequestServices.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+				if (env?.IsDevelopment() == true)
+				{
+					// Development modunda exception'ı tekrar fırlat
+					throw;
+				}
+				
+				// Production'da Login sayfasına yönlendir
+				return RedirectToAction("Login", "Account");
+			}
 		}
 
 		// Sınav sonuç açıklama bildirimlerini getir
@@ -616,9 +644,10 @@ namespace Obs.Controllers
 						: null,
 					VizeNot = k.VizeNot,
 					FinalNot = k.FinalNot,
+					ButNot = k.ButNot, // Bütünleme notu
 					HamNot = k.HamNot,
 					HarfNotu = k.HarfNotu
-				}).OrderByDescending(x => x.FinalNot ?? x.HamNot ?? 0).ToList()
+				}).OrderByDescending(x => x.ButNot ?? x.FinalNot ?? x.HamNot ?? 0).ToList()
 			};
 
 			if (TempData["Success"] != null)
@@ -708,27 +737,134 @@ namespace Obs.Controllers
 			int ogrenciSayisi = kayitlar.Count;
 			bool manuelHarfNotuGirisi = ogrenciSayisi < 10;
 
+			
 			foreach (var kayit in kayitlar)
 			{
-				var input = ogrenciler.First(o => o.KayitId == kayit.Id);
+				var input = ogrenciler.FirstOrDefault(o => o.KayitId == kayit.Id);
+				if (input == null)
+				{
+					continue;
+				}
+				var oncekiVizeNot = kayit.VizeNot;
+				var oncekiFinalNot = kayit.FinalNot;
+				var oncekiButNot = kayit.ButNot;
+				var oncekiHamNot = kayit.HamNot;
+				
 				kayit.VizeNot = input.VizeNot;
 				kayit.FinalNot = input.FinalNot;
+				kayit.ButNot = input.ButNot; // Bütünleme notu
 				
-				// Ham notu hesapla: Vize %40 + Final %60
-				if (input.VizeNot.HasValue && input.FinalNot.HasValue)
+				// Ham notu hesapla: Vize %40 + Final %60 (ButNot varsa FinalNot yerine ButNot kullanılır)
+				// ÖNEMLİ: ButNot varsa, FinalNot yok sayılır ve ButNot kullanılır
+				var finalNotuKullanilacak = input.ButNot.HasValue ? input.ButNot.Value : input.FinalNot;
+				
+				if (input.VizeNot.HasValue && finalNotuKullanilacak.HasValue)
 				{
-					kayit.HamNot = (int)Math.Round(input.VizeNot.Value * 0.4 + input.FinalNot.Value * 0.6);
+					kayit.HamNot = (int)Math.Round(input.VizeNot.Value * 0.4 + finalNotuKullanilacak.Value * 0.6);
 				}
-				else if (input.FinalNot.HasValue)
+				else if (finalNotuKullanilacak.HasValue)
 				{
-					// Sadece final girildiyse, ham not = final (geçici)
-					kayit.HamNot = input.FinalNot.Value;
+					// Sadece final/büt girildiyse, ham not = final/büt (geçici)
+					kayit.HamNot = finalNotuKullanilacak.Value;
 				}
 				else
 				{
 					kayit.HamNot = input.VizeNot;
 				}
+				
+				// ÖNEMLİ: Eğer ButNot girilmişse, KESINLIKLE temizleme!
+				// ButNot kullanıldığında ham not ButNot ile hesaplanır, FinalNot ile değil
+				// Sadece ButNot girilmemişse VE ham not >= 50 VE final not >= 50 ise temizle
+				if (input.ButNot.HasValue)
+				{
+					// ButNot girilmişse, kullanılmalı (KESINLIKLE temizleme!)
+					// ButNot'u kaydet (zaten yukarıda kaydedildi, ama emin olmak için)
+					kayit.ButNot = input.ButNot;
+				}
+				// ÖNEMLİ: ButNot girilmemişse VE ham not >= 50 VE final not >= 50 ise, büte gerek yok
+				// ANCAK: Eğer ButNot zaten veritabanında varsa (oncekiButNot), korunmalı
+				// Sadece öğretmen ButNot'u açıkça silmişse (input.ButNot null VE oncekiButNot yoksa) temizle
+				// Eğer oncekiButNot varsa, öğretmen sadece harf notunu değiştiriyor olabilir, ButNot korunmalı
+				else if (!input.ButNot.HasValue && !oncekiButNot.HasValue && kayit.HamNot.HasValue && kayit.HamNot.Value >= AlLimit && 
+				         kayit.FinalNot.HasValue && kayit.FinalNot.Value >= AlLimit)
+				{
+					// ButNot hiç girilmemiş VE ham not >= 50 VE final not >= 50 ise, büte gerek yok
+					// Bu durumda büt notunu temizle (öğretmen hiç ButNot girmemiş)
+					kayit.ButNot = null;
+				}
+				// Eğer oncekiButNot varsa ama input.ButNot null ise, ButNot'u koru
+				// Çünkü öğretmen sadece harf notunu değiştiriyor olabilir
+				
+				// ÖNEMLİ: Harf notu kontrolü HER ZAMAN yapılmalı
+				// Çünkü ham not >= 50 ise öğrenci geçmeli, FF olmamalı
+				// Ham not değiştiyse veya ButNot güncellendiyse, harf notunu yeniden hesapla
+				var hamNotDegisti = oncekiHamNot != kayit.HamNot;
+				// ButNot güncellendi mi kontrol et: Önceki değer ile yeni değer farklı mı?
+				var butNotGuncellendi = (oncekiButNot != input.ButNot) || (!oncekiButNot.HasValue && input.ButNot.HasValue) || (oncekiButNot.HasValue && !input.ButNot.HasValue);
+				
+				// ÖNEMLİ: Ham not >= 50 ise ve harf notu FF ise, harf notu kontrolü YAPILMALI
+				// Ham not değişmese bile, mevcut harf notu FF ise ve ham not >= 50 ise, FF'den kurtarılmalı
+				var harfNotuKontrolGerekli = (hamNotDegisti || butNotGuncellendi) || 
+				                              (kayit.HamNot.HasValue && kayit.HamNot.Value >= AlLimit && kayit.HarfNotu == "FF");
+				
+				if (harfNotuKontrolGerekli)
+				{
+					// Ham not değiştiyse veya ButNot güncellendiyse, harf notunu yeniden hesapla
+					// ÖNEMLİ: Bu kontrol manuel harf notu girişinden ÖNCE yapılmalı
+					// Çünkü ham not değiştiğinde harf notu da değişebilir
+					if (kayit.HamNot.HasValue)
+					{
+						// AL kuralı kontrolü: Ham not < AL veya Final/Büt not < AL ise FF
+						bool alKuraliGecerli = false;
+						if (kayit.HamNot.Value < AlLimit)
+						{
+							alKuraliGecerli = true;
+						}
+						else if (kayit.ButNot.HasValue)
+						{
+							if (kayit.ButNot.Value < AlLimit)
+							{
+								alKuraliGecerli = true;
+							}
+						}
+						else if (kayit.FinalNot.HasValue && kayit.FinalNot.Value < AlLimit)
+						{
+							alKuraliGecerli = true;
+						}
+						
+						if (alKuraliGecerli)
+						{
+							// AL kuralı geçerli: Mutlaka FF
+							kayit.HarfNotu = "FF";
+						}
+						else
+						{
+							// AL kuralı geçerli değil: Ham not >= 50 ve Final/Büt not >= 50
+							// ÖNEMLİ: Eğer mevcut harf notu FF ise ve AL kuralı geçerli değilse, harf notunu güncelle
+							// Çünkü öğrenci artık geçmiş durumda
+							if (kayit.HarfNotu == "FF")
+							{
+								// < 10 öğrenci durumunda: Harf notu manuel girilebilir
+								// AL kuralı geçerli değilse, FF'den kurtar
+								// Öğretmen manuel harf notu girecek, bu yüzden null yap
+								if (manuelHarfNotuGirisi)
+								{
+									// < 10 öğrenci: Harf notunu null yap, öğretmen manuel girecek
+									// Ama FF'den kurtar, çünkü AL kuralı geçerli değil
+									kayit.HarfNotu = null; // Null, öğretmen manuel girecek
+								}
+								// ≥ 10 öğrenci: Harf notu "Çan Hesapla" butonuna basıldığında hesaplanacak
+								// Bu yüzden burada değiştirmiyoruz, FF kalabilir (çünkü "Çan Hesapla" yapılacak)
+							}
+							
+							// ÖNEMLİ: ButNot girilmişse korunmalı, harf notu ne olursa olsun
+							// ButNot sadece öğretmen tarafından manuel olarak silinmişse (input.ButNot null ise) temizlenir
+						}
+					}
+				}
 
+				// ÖNEMLİ: Manuel harf notu girişi kontrolü, ham not değişikliği kontrolünden SONRA yapılmalı
+				// Çünkü ham not değiştiğinde harf notu da değişebilir
 				// < 10 öğrenci durumunda: Manuel harf notu girişi yapılabilir
 				// ANCAK: AL (Alt Limit) kuralı geçerlidir - Resmî Kural
 				// Öğrenci sayısı 10'un altında olsa bile AL kuralı geçerlidir
@@ -752,7 +888,15 @@ namespace Obs.Controllers
 						{
 							alKuraliGecerli = true;
 						}
-						// Final not kontrolü (ham not yoksa veya ek kontrol olarak)
+						// Final/Büt not kontrolü (ham not yoksa veya ek kontrol olarak)
+						// ÖNEMLİ: ButNot varsa FinalNot yerine ButNot kontrol edilir
+						else if (kayit.ButNot.HasValue)
+						{
+							if (kayit.ButNot.Value < AlLimit)
+							{
+								alKuraliGecerli = true;
+							}
+						}
 						else if (kayit.FinalNot.HasValue && kayit.FinalNot.Value < AlLimit)
 						{
 							alKuraliGecerli = true;
@@ -766,21 +910,42 @@ namespace Obs.Controllers
 						else
 						{
 							// AL kuralı geçerli değil: Öğretmenin seçtiği harf notu
-							kayit.HarfNotu = harfNotu;
+							// ANCAK: AL kuralı geçerli değilse FF seçilemez
+							if (harfNotu == "FF")
+							{
+								// AL kuralı geçerli değilse FF seçilemez, null yap (öğretmen tekrar seçsin)
+								kayit.HarfNotu = null;
+							}
+							else
+							{
+								kayit.HarfNotu = harfNotu;
+							}
+							
+							// ÖNEMLİ: ButNot girilmişse korunmalı, harf notu ne olursa olsun
+							// ButNot sadece öğretmen tarafından manuel olarak silinmişse (input.ButNot null ise) temizlenir
+							// Aksi halde, öğretmen ButNot girmişse korunmalı
 						}
 					}
 					else
 					{
-						// Geçersiz harf notu girilmişse, AL kuralına göre FF veya boş bırak
-						bool alKuraliGecerli = false;
-						if (kayit.HamNot.HasValue && kayit.HamNot.Value < AlLimit)
+					// Geçersiz harf notu girilmişse, AL kuralına göre FF veya boş bırak
+					bool alKuraliGecerli = false;
+					if (kayit.HamNot.HasValue && kayit.HamNot.Value < AlLimit)
+					{
+						alKuraliGecerli = true;
+					}
+					// ÖNEMLİ: ButNot varsa FinalNot yerine ButNot kontrol edilir
+					else if (kayit.ButNot.HasValue)
+					{
+						if (kayit.ButNot.Value < AlLimit)
 						{
 							alKuraliGecerli = true;
 						}
-						else if (kayit.FinalNot.HasValue && kayit.FinalNot.Value < AlLimit)
-						{
-							alKuraliGecerli = true;
-						}
+					}
+					else if (kayit.FinalNot.HasValue && kayit.FinalNot.Value < AlLimit)
+					{
+						alKuraliGecerli = true;
+					}
 						
 						if (alKuraliGecerli)
 						{
@@ -789,14 +954,24 @@ namespace Obs.Controllers
 						// Aksi halde geçersiz girişi yok say (mevcut değer korunur)
 					}
 				}
-				else if (manuelHarfNotuGirisi && kayit.HamNot.HasValue)
+				else if (manuelHarfNotuGirisi && kayit.HamNot.HasValue && string.IsNullOrWhiteSpace(input.HarfNotu))
 				{
 					// Manuel giriş yapılmamış ama ham not varsa, AL kuralını uygula
-					// Ham not < AL veya Final not < AL ise: FF
+					// Ham not < AL veya Final/Büt not < AL ise: FF
+					// ÖNEMLİ: Eğer harf notu zaten null yapılmışsa (önceki adımda FF'den kurtarıldıysa), 
+					// AL kuralı geçerli değilse harf notunu null bırak (öğretmen manuel girecek)
 					bool alKuraliGecerli = false;
 					if (kayit.HamNot.Value < AlLimit)
 					{
 						alKuraliGecerli = true;
+					}
+					// ÖNEMLİ: ButNot varsa FinalNot yerine ButNot kontrol edilir
+					else if (kayit.ButNot.HasValue)
+					{
+						if (kayit.ButNot.Value < AlLimit)
+						{
+							alKuraliGecerli = true;
+						}
 					}
 					else if (kayit.FinalNot.HasValue && kayit.FinalNot.Value < AlLimit)
 					{
@@ -805,13 +980,37 @@ namespace Obs.Controllers
 					
 					if (alKuraliGecerli)
 					{
+						// AL kuralı geçerli: Mutlaka FF
 						kayit.HarfNotu = "FF";
+					}
+					else
+					{
+						// AL kuralı geçerli değil: Ham not >= 50 ve Final/Büt not >= 50
+						// Eğer harf notu boşsa veya FF ise, null yap (öğretmen manuel girecek)
+						// Çünkü < 10 öğrenci durumunda öğretmen manuel harf notu girmeli
+						if (string.IsNullOrEmpty(kayit.HarfNotu) || kayit.HarfNotu == "FF")
+						{
+							// Harf notunu null yap, öğretmen manuel girecek
+							kayit.HarfNotu = null;
+						}
+						
+						// ÖNEMLİ: ButNot girilmişse korunmalı, harf notu ne olursa olsun
+						// ButNot sadece öğretmen tarafından manuel olarak silinmişse (input.ButNot null ise) temizlenir
 					}
 				}
 				// ≥ 10 öğrenci durumunda: Harf notları sadece "Çan Hesapla" butonuyla atanacak
 			}
 
 			await _context.SaveChangesAsync();
+
+			// DEBUG: SaveChangesAsync() sonrası değerleri kontrol et
+			foreach (var kayit in kayitlar)
+			{
+				var input = ogrenciler.First(o => o.KayitId == kayit.Id);
+				// Veritabanından tekrar oku (detached entity olabilir)
+				var kayitDb = await _context.OgrenciDersKayitlari.FindAsync(kayit.Id);
+			}
+
 
 			// Notlar kaydedildi - harf notları otomatik hesaplanmıyor
 			// Harf notları sadece "Çan Hesapla" butonuna tıklandığında hesaplanacak
@@ -906,12 +1105,15 @@ namespace Obs.Controllers
 			int count = kayitlar.Count;
 			
 			// 1. Ham Başarı Notu Hesabı
-			// Ham Not = Vize %40 + Final %60 (ağırlıklar toplamı %100)
+			// Ham Not = Vize %40 + Final %60 (ButNot varsa FinalNot yerine ButNot kullanılır)
 			foreach (var kayit in kayitlar)
 			{
-				if (kayit.VizeNot.HasValue && kayit.FinalNot.HasValue)
+				// ÖNEMLİ: ButNot varsa FinalNot yerine ButNot kullanılır
+				var finalNotuKullanilacak = kayit.ButNot.HasValue ? kayit.ButNot.Value : kayit.FinalNot;
+				
+				if (kayit.VizeNot.HasValue && finalNotuKullanilacak.HasValue)
 				{
-					kayit.HamNot = (int)Math.Round(kayit.VizeNot.Value * 0.4 + kayit.FinalNot.Value * 0.6);
+					kayit.HamNot = (int)Math.Round(kayit.VizeNot.Value * 0.4 + finalNotuKullanilacak.Value * 0.6);
 				}
 			}
 
@@ -929,7 +1131,7 @@ namespace Obs.Controllers
 			// EĞER öğrenci_sayısı >= 30: T-SKORU YÖNTEMİ
 			// EĞER 10 <= öğrenci_sayısı < 30: YÜZDELİK DAĞILIM YÖNTEMİ
 			// EĞER öğrenci_sayısı < 10: OTOMATİK HESAPLAMA YAPMA
-			
+
 			if (count >= 30)
 			{
 				// 5. T-Skoru Yöntemi (Öğrenci Sayısı ≥ 30)
@@ -956,6 +1158,12 @@ namespace Obs.Controllers
 					
 					// 5.4 T-Skoruna Göre Harfli Not (Tablo 1)
 					kayit.HarfNotu = GetLetterFromTScore(band, tScore);
+					
+					// ÖNEMLİ: Eğer harf notu FF değilse, büt notunu temizle
+					if (kayit.HarfNotu != "FF" && kayit.ButNot.HasValue)
+					{
+						kayit.ButNot = null;
+					}
 				}
 			}
 			else if (count >= 10)
@@ -987,6 +1195,12 @@ namespace Obs.Controllers
 							kayit.HarfNotu = "FF";
 						}
 						// Aksi halde harf notu atanmaz (manuel girilmesi gerekir)
+						
+						// ÖNEMLİ: Eğer harf notu FF değilse, büt notunu temizle
+						if (!string.IsNullOrEmpty(kayit.HarfNotu) && kayit.HarfNotu != "FF" && kayit.ButNot.HasValue)
+						{
+							kayit.ButNot = null;
+						}
 					}
 				}
 			}
@@ -1108,6 +1322,12 @@ namespace Obs.Controllers
 					{
 						// Yüzdelik dağılıma göre harf notu ata
 						kayit.HarfNotu = letters[i];
+						
+						// ÖNEMLİ: Eğer harf notu FF değilse, büt notunu temizle
+						if (kayit.HarfNotu != "FF" && kayit.ButNot.HasValue)
+						{
+							kayit.ButNot = null;
+						}
 					}
 				}
 			}
@@ -1126,6 +1346,12 @@ namespace Obs.Controllers
 				{
 					// En düşük not: FF
 					kayit.HarfNotu = "FF";
+				}
+				
+				// ÖNEMLİ: Eğer harf notu FF değilse, büt notunu temizle
+				if (kayit.HarfNotu != "FF" && kayit.ButNot.HasValue)
+				{
+					kayit.ButNot = null;
 				}
 			}
 		}

@@ -175,6 +175,43 @@
 	<div class="admin-container">
 		<a asp-action="Index" asp-controller="Admin" class="back-btn">← Ana Sayfaya Dön</a>
 
+		@if (TempData["Success"] != null)
+		{
+			<div class="alert alert-success alert-dismissible fade show" role="alert">
+				<strong>✓ Başarılı!</strong> @TempData["Success"]
+				<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+			</div>
+		}
+
+		@if (TempData["Error"] != null)
+		{
+			<div class="alert alert-danger alert-dismissible fade show" role="alert">
+				<strong>✗ Hata!</strong> @TempData["Error"]
+				<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+			</div>
+		}
+
+		<div style="margin-bottom: 20px; text-align: center;">
+			<form asp-action="TemizleVeDuzenle4SinifGuzSecmeliler" method="post" style="display: inline; margin-right: 10px;">
+						@Html.AntiForgeryToken()
+				<button type="submit" class="btn btn-warning" onclick="return confirm('4. Sınıf Güz dönemi seçmeli derslerini temizlemek ve düzenlemek istediğinizden emin misiniz?\\n\\nBu işlem:\\n- Yanlış grup adlarına sahip dersleri silecek\\n- Doğru grup adlarını kullanacak (Seçmeli Ders V, Seçmeli Ders VI, Üniversite Seçmeli Ders III)\\n- Mevcut seçmeli derslerin grup ID\\'lerini ve DersAdi\\'lerini güncelleyecek\\n\\nDevam etmek istiyor musunuz?');">
+					🔧 4. Sınıf Güz Seçmeli Derslerini Temizle ve Düzenle
+						</button>
+					</form>
+			<form asp-action="TemizleVeDuzenle4SinifBaharSecmeliler" method="post" style="display: inline; margin-right: 10px;">
+						@Html.AntiForgeryToken()
+				<button type="submit" class="btn btn-warning" onclick="return confirm('4. Sınıf Bahar dönemi seçmeli derslerini temizlemek ve düzenlemek istediğinizden emin misiniz?\\n\\nBu işlem:\\n- Yanlış grup adlarına sahip dersleri silecek (Seçmeli Ders VIII, IX, X-XII)\\n- Doğru grup adlarını kullanacak (Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV)\\n- Mevcut seçmeli derslerin grup ID\\'lerini ve DersAdi\\'lerini güncelleyecek\\n\\nDevam etmek istiyor musunuz?');">
+					🔧 4. Sınıf Bahar Seçmeli Derslerini Temizle ve Düzenle
+						</button>
+					</form>
+			<form asp-action="Yanlis4SinifSecmelileriSil" method="post" style="display: inline;">
+						@Html.AntiForgeryToken()
+				<button type="submit" class="btn btn-danger" onclick="return confirm('⚠️ DİKKAT: 4. Sınıf yanlış seçmeli derslerini (Seçmeli Ders VIII, IX, X, XI, XII) VERİTABANINDAN SİLMEK istediğinizden emin misiniz?\\n\\nBu işlem:\\n- Seçmeli Ders VIII, IX, X, XI, XII derslerini VERİTABANINDAN SİLECEK\\n- Bu derslere ait sınav tarihlerini de silecek\\n- Öğrenci kaydı olan dersler silinmeyecek (güvenlik için)\\n\\nBu işlem GERİ ALINAMAZ!\\n\\nDevam etmek istiyor musunuz?');">
+					🗑️ 4. Sınıf Yanlış Seçmeli Derslerini SİL
+						</button>
+					</form>
+				</div>
+		
 		<div class="page-header" style="text-align: center;">
 			<h1>📅 Ders Programı Yönetimi</h1>
 		</div>
@@ -188,23 +225,6 @@
 		{
 			<div class="alert alert-danger">@TempData["Error"]</div>
 		}
-
-		<!-- Hızlı Ekleme Butonu -->
-		<div class="card mb-3" style="background-color: #fff3cd; border-left: 4px solid #ffc107;">
-			<div class="card-body">
-				<div class="d-flex justify-content-between align-items-center">
-					<div>
-						<strong>⚠️ Önemli:</strong> 1. ve 2. sınıf dersleri eksik görünüyorsa, aşağıdaki butona tıklayarak ekleyebilirsiniz.
-					</div>
-					<form asp-action="EkleBirVeIkiSinifDersleri" method="post" style="display: inline;">
-						@Html.AntiForgeryToken()
-						<button type="submit" class="btn btn-warning">
-							📚 1. ve 2. Sınıf Derslerini Ekle
-						</button>
-					</form>
-				</div>
-			</div>
-		</div>
 
 		<!-- Ders Programı Ekleme Formu -->
 		<div class="card">

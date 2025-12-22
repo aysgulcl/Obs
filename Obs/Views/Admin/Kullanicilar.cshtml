@@ -343,12 +343,38 @@
 										</td>
 										<td>
 											@{
-												var donemTekrarDurumlari = ViewBag.OgrenciDonemTekrarDurumlari as Dictionary<string, bool> ?? new Dictionary<string, bool>();
-												var donemTekrarGerekli = donemTekrarDurumlari.ContainsKey(ogrenci.Id) ? donemTekrarDurumlari[ogrenci.Id] : ogrenci.DönemTekrarıGerekiyor;
+												var donemTekrarDurumlariView = ViewBag.OgrenciDonemTekrarDurumlari as Dictionary<string, bool> ?? new Dictionary<string, bool>();
+												var donemTekrarGerekliView = donemTekrarDurumlariView.ContainsKey(ogrenci.Id) ? donemTekrarDurumlariView[ogrenci.Id] : ogrenci.DönemTekrarıGerekiyor;
+												var sinifTekrariBilgileriView = ViewBag.OgrenciSinifTekrariBilgileri as Dictionary<string, (bool SinifTekrariYapiyor, int? SinifTekrariYili, string? OncekiSinif)> ?? new Dictionary<string, (bool SinifTekrariYapiyor, int? SinifTekrariYili, string? OncekiSinif)>();
+												var sinifTekrariBilgisiView = sinifTekrariBilgileriView.ContainsKey(ogrenci.Id) 
+													? sinifTekrariBilgileriView[ogrenci.Id] 
+													: (SinifTekrariYapiyor: false, SinifTekrariYili: (int?)null, OncekiSinif: (string?)null);
+												var sinifTekrariYapiyor = sinifTekrariBilgisiView.SinifTekrariYapiyor;
+												var sinifTekrariYili = sinifTekrariBilgisiView.SinifTekrariYili;
+												var oncekiSinifView = sinifTekrariBilgisiView.OncekiSinif;
 											}
-											@if (donemTekrarGerekli)
+											@if (sinifTekrariYapiyor)
 											{
-												<span class="badge bg-danger" style="font-size: 0.9rem; padding: 6px 12px;">
+												<div style="margin-bottom: 5px;">
+													<span class="badge bg-danger" style="font-size: 0.9rem; padding: 6px 12px;">
+														⚠️ Sınıf Tekrarı Yapıyor
+													</span>
+												</div>
+												<div style="font-size: 0.8rem; color: #cc0000; margin-top: 3px;">
+													@if (sinifTekrariYili.HasValue)
+													{
+														<strong>@sinifTekrariYili yılında sınıfta kaldı</strong>
+													}
+													@if (!string.IsNullOrEmpty(oncekiSinifView))
+													{
+														<br />
+														<span>Şu an: <strong>@oncekiSinifView</strong></span>
+													}
+												</div>
+											}
+											else if (donemTekrarGerekliView)
+											{
+												<span class="badge bg-warning" style="font-size: 0.9rem; padding: 6px 12px;">
 													⚠️ Dönem Tekrarı Gerekiyor
 												</span>
 											}
@@ -371,24 +397,19 @@
 											</form>
 										</td>
 										<td>
+											<a asp-action="OgrenciDetay" asp-controller="Admin" asp-route-studentId="@ogrenci.Id" 
+											   class="btn btn-pink" style="font-size: 0.75rem; padding: 3px 8px; margin-right: 5px;" 
+											   title="Öğrenci detaylarını görüntüle">
+												📋 Detay
+											</a>
 											<span class="badge" style="background-color: #ff99cc; margin-right: 5px;">Aktif</span>
-											<form asp-action="OgrenciSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️ UYARI: Öğrenci @ogrenci.Email\'i sistemden tamamen silmek istediğinizden emin misiniz?\n\nBu işlem geri alınamaz ve şunları içerir:\n- Öğrenci kullanıcı hesabı\n- Tüm ders kayıtları\n- Tüm notlar\n- Tüm AGNO kayıtları\n\nDevam etmek istiyor musunuz?');">
+											<form asp-action="OgrenciSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️ UYARI: Öğrenci @ogrenci.Email\'i veritabanından TAMAMEN silmek istediğinizden emin misiniz?\n\nBu işlem geri alınamaz ve şunları içerir:\n- Öğrenci kullanıcı hesabı (Kullanicilar tablosu)\n- Tüm ders kayıtları (OgrenciDersKayitlari)\n- Tüm notlar\n- Tüm AGNO kayıtları (OgrenciDonemAGNOLari)\n- Tüm Identity kayıtları (claims, roles, logins, tokens)\n- Tüm ilgili veritabanı kayıtları\n\nDevam etmek istiyor musunuz?');">
 												@Html.AntiForgeryToken()
 												<input type="hidden" name="userId" value="@ogrenci.Id" />
-												<button type="submit" class="btn btn-danger" style="font-size: 0.75rem; padding: 3px 8px;" title="Öğrenciyi sistemden tamamen sil">
+												<button type="submit" class="btn btn-danger" style="font-size: 0.75rem; padding: 3px 8px;" title="Öğrenciyi veritabanından tamamen sil (tüm kayıtlar dahil)">
 													🗑️ Sil
 												</button>
 											</form>
-											@if (ogrenci.Email != null && ogrenci.Email.StartsWith("ogrenci") && ogrenci.Email.EndsWith("@obs.local"))
-											{
-												<form asp-action="OgrenciEmailIleSil" method="post" style="display: inline; margin-left: 5px;" onsubmit="return confirm('⚠️ UYARI: Eski öğrenci kaydını (@ogrenci.Email) email ile silmek istediğinizden emin misiniz?\n\nBu işlem yeni kayıt ile çakışan eski kayıtları temizlemek için kullanılır.\n\nDevam etmek istiyor musunuz?');">
-													@Html.AntiForgeryToken()
-													<input type="hidden" name="email" value="@ogrenci.Email" />
-													<button type="submit" class="btn btn-warning" style="font-size: 0.75rem; padding: 3px 8px;" title="Email ile eski kaydı sil (çakışan kayıtlar için)">
-														🗑️ Email ile Sil
-													</button>
-												</form>
-											}
 										</td>
 									</tr>
 								}

@@ -1,0 +1,291 @@
+@model List<Obs.Controllers.AdminController.AnlikDersKayitViewModel>
+@{
+	ViewData["Title"] = "Anlık Ders Kayıtları (Detaylı)";
+	Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+			min-height: 100vh;
+		}
+		.admin-container {
+			max-width: 1400px;
+			margin: 0 auto;
+		}
+		.page-header {
+			background-color: #ffffff;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			text-align: center;
+		}
+		.card {
+			border: none;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			overflow: hidden;
+		}
+		.card-header {
+			background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%);
+			color: white;
+			padding: 15px 20px;
+			font-weight: bold;
+		}
+		.student-card {
+			background: #fff;
+			margin-bottom: 20px;
+			border-radius: 10px;
+			box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+			overflow: hidden;
+		}
+		.student-header {
+			background: #fff0f7;
+			padding: 15px;
+			border-bottom: 2px solid #ffccf2;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			flex-wrap: wrap;
+		}
+		.student-body {
+			padding: 20px;
+		}
+		.section-title {
+			color: #d63384;
+			border-bottom: 2px solid #ffd6e7;
+			padding-bottom: 5px;
+			margin-bottom: 15px;
+			font-weight: 600;
+		}
+		.course-list {
+			list-style: none;
+			padding: 0;
+			margin: 0;
+		}
+		.course-item {
+			padding: 8px;
+			border-bottom: 1px solid #eee;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+		}
+		.course-item:last-child {
+			border-bottom: none;
+		}
+		.badge-registered {
+			background-color: #28a745;
+			color: white;
+		}
+		.badge-not-registered {
+			background-color: #6c757d;
+			color: white;
+			opacity: 0.7;
+		}
+		.back-btn {
+			position: absolute;
+			top: 20px;
+			left: 20px;
+			background-color: #ff66b2;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+		}
+		.back-btn:hover {
+			background-color: #ff3385;
+			color: white;
+		}
+	</style>
+</head>
+<body>
+	<div class="admin-container">
+		<a asp-action="Index" asp-controller="Admin" class="back-btn">← Ana Sayfaya Dön</a>
+
+		<div class="page-header">
+			<h1>📊 Anlık Ders Kayıtları ve Durumları</h1>
+			<p>Öğrencilerin alttan, üstten ve normal dönem ders kayıt durumları</p>
+			@if (ViewBag.AktifYil != null) {
+				<span class="badge bg-info" style="font-size: 1rem;">@ViewBag.AktifYil - @ViewBag.AktifDonem Dönemi</span>
+			}
+		</div>
+
+		@foreach (var item in Model)
+		{
+			var ogrenci = item.Ogrenci;
+			var agnoColor = item.Agno >= 2.50 ? "#28a745" : (item.Agno >= 2.00 ? "#fd7e14" : "#dc3545");
+			var usttenDersAlabilir = item.Agno >= 2.50;
+
+			<div class="student-card">
+				<div class="student-header">
+					<div>
+						<h5 style="margin: 0; color: #333;">@ogrenci.Ad @ogrenci.Soyad</h5>
+						<small class="text-muted">@ogrenci.Email | @ogrenci.Sinif | @ogrenci.Bolum</small>
+					</div>
+					<div>
+						<strong>AGNO: </strong> <span style="color: @agnoColor; font-size: 1.2rem; font-weight: bold;">@item.Agno.ToString("F2")</span>
+						@if (usttenDersAlabilir) {
+							<span class="badge bg-success ms-2">Üstten Ders Alabilir</span>
+						}
+					</div>
+				</div>
+				<div class="student-body">
+					<div class="row">
+						<!-- Alttan Dersler -->
+						<div class="col-md-4">
+							<h6 class="section-title">⬇️ Alttan Verilecek Dersler (FF)</h6>
+							@if (item.AlttanDersler != null && item.AlttanDersler.Any())
+							{
+								// Alttan dersleri ders adına göre grupla (tekrar edenleri kaldır)
+								var gruplanmisAlttanDersler = item.AlttanDersler
+									.Where(a => a.DersProgrami != null)
+									.GroupBy(a => a.DersProgrami.DersAdi)
+									.Select(g => g
+										.OrderByDescending(a => a.KayitTarihi)
+										.ThenByDescending(a => a.Id)
+										.First())
+									.ToList();
+								<div class="alert alert-danger p-2 mb-2" style="font-size: 0.85rem;">
+									Bu dersleri almak zorundadır.
+								</div>
+								<ul class="course-list">
+									@foreach (var dersKayit in gruplanmisAlttanDersler)
+									{
+										// Ders adına göre kayıtlı olup olmadığını kontrol et
+										var dersAdi = dersKayit.DersProgrami?.DersAdi;
+										var isRegistered = item.KayitliDersler != null && 
+										                  item.KayitliDersler.Any(k => 
+										                      k.DersProgrami != null && 
+										                      k.DersProgrami.DersAdi == dersAdi);
+										<li class="course-item" style="background-color: #fff5f5;">
+											<span>@dersAdi</span>
+											@if (isRegistered) {
+												<span class="badge bg-success">Kayıtlı</span>
+											} else {
+												<span class="badge bg-danger">Kayıtlı Değil</span>
+											}
+										</li>
+									}
+								</ul>
+							}
+							else
+							{
+								<p class="text-muted">Alttan dersi bulunmamaktadır.</p>
+							}
+						</div>
+
+						<!-- Normal Dönem Dersleri (Kayıtlılar) -->
+						<div class="col-md-4">
+							<h6 class="section-title">📚 Kayıtlı Olduğu Dersler (Aktif Dönem)</h6>
+							@if (item.KayitliDersler != null && item.KayitliDersler.Any())
+							{
+								// Dersleri ders adına göre grupla (tekrar edenleri kaldır)
+								var gruplanmisKayitliDersler = item.KayitliDersler
+									.Where(k => k.DersProgrami != null)
+									.GroupBy(k => k.DersProgrami.DersAdi)
+									.Select(g => g
+										.OrderByDescending(k => (k.VizeNot.HasValue || k.FinalNot.HasValue) ? 1 : 0)
+										.ThenByDescending(k => k.KayitTarihi)
+										.ThenByDescending(k => k.Id)
+										.First())
+									.ToList();
+								<ul class="course-list">
+									@foreach (var kayit in gruplanmisKayitliDersler)
+									{
+										var isUstten = item.UsttenDersler.Any(u => u.Id == kayit.DersProgramiId);
+										var isAlttan = item.AlttanDersler.Any(a => a.DersProgramiId == kayit.DersProgramiId);
+										
+										<li class="course-item">
+											<span>@kayit.DersProgrami?.DersAdi</span>
+											@if (isUstten) {
+												<span class="badge bg-info">Üstten</span>
+											} else if (isAlttan) {
+												<span class="badge bg-warning text-dark">Alttan</span>
+											} else {
+												<span class="badge bg-secondary">Normal</span>
+											}
+										</li>
+									}
+								</ul>
+							}
+							else
+							{
+								<p class="text-muted">Henüz ders kaydı yapmamış.</p>
+							}
+						</div>
+
+						<!-- Üstten Dersler (Tüm Üst Dönem Dersleri) -->
+						<div class="col-md-4">
+							<h6 class="section-title">⬆️ Üst Sınıfın Dersleri (Tümü)</h6>
+							@if (item.UsttenDersler != null && item.UsttenDersler.Any())
+							{
+								// Üstten dersleri ders adına göre grupla (tekrar edenleri kaldır)
+								var gruplanmisUsttenDersler = item.UsttenDersler
+									.GroupBy(d => d.DersAdi)
+									.Select(g => g.First())
+									.ToList();
+								
+								if (usttenDersAlabilir) {
+									<div class="alert alert-info p-2 mb-2" style="font-size: 0.85rem;">
+										Üstten alabileceği derslerin tamamı.
+									</div>
+								} else {
+									<div class="alert alert-secondary p-2 mb-2" style="font-size: 0.85rem;">
+										Üst sınıfa ait dersler (AGNO yetersiz olduğu için alamaz).
+									</div>
+								}
+								
+								<div style="max-height: 300px; overflow-y: auto;">
+									<ul class="course-list">
+										@foreach (var ders in gruplanmisUsttenDersler)
+										{
+											// Ders adına göre kayıtlı olup olmadığını kontrol et
+											var isRegistered = item.KayitliDersler != null && 
+											                  item.KayitliDersler.Any(k => 
+											                      k.DersProgrami != null && 
+											                      k.DersProgrami.DersAdi == ders.DersAdi);
+											<li class="course-item" style="@(isRegistered ? "background-color: #e3f2fd;" : "")">
+												<span style="@(!usttenDersAlabilir ? "color: #999;" : "")">@ders.DersAdi (@ders.Kredi Kredi)</span>
+												@if (isRegistered) {
+													<span class="badge bg-primary">Aldı</span>
+												}
+											</li>
+										}
+									</ul>
+								</div>
+							}
+							else
+							{
+								if (ogrenci.Sinif == "4. Sınıf") {
+									<p class="text-muted">4. Sınıf olduğu için üstten ders bulunmamaktadır.</p>
+								} else {
+									<p class="text-muted">Üst sınıf dersi bulunamadı.</p>
+								}
+							}
+						</div>
+					</div>
+				</div>
+			</div>
+		}
+		
+		@if (!Model.Any()) {
+			<div class="alert alert-warning text-center">Sistemde kayıtlı öğrenci bulunamadı.</div>
+		}
+
+	</div>
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

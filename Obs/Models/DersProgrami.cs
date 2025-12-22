@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.AspNetCore.Identity;
 
 namespace Obs.Models
 {
@@ -17,6 +19,10 @@ namespace Obs.Models
         [Required(ErrorMessage = "Öğretmen seçimi gereklidir")]
         [Display(Name = "Öğretmen")]
         public string OgretmenId { get; set; }
+
+        // Navigation property
+        [ForeignKey("OgretmenId")]
+        public virtual ApplicationUser? Ogretmen { get; set; }
 
         [Required(ErrorMessage = "Ders seçimi gereklidir")]
         [Display(Name = "Ders")]

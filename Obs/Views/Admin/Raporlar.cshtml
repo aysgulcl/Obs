@@ -1,0 +1,199 @@
+@{
+	ViewData["Title"] = "Raporlar";
+	Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>@ViewData["Title"]</title>
+	<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+	<style>
+		body {
+			background-color: #ffccf2;
+			font-family: 'Arial', sans-serif;
+			margin: 0;
+			padding: 20px;
+			min-height: 100vh;
+		}
+
+		.admin-container {
+			max-width: 1200px;
+			margin: 0 auto;
+		}
+
+		.page-header {
+			background-color: #ffffff;
+			padding: 30px;
+			border-radius: 10px;
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+			margin-bottom: 30px;
+			text-align: center;
+		}
+
+		.page-header h1 {
+			color: #333;
+			margin: 0;
+			font-size: 2rem;
+		}
+
+		.back-btn {
+			position: absolute;
+			top: 20px;
+			left: 20px;
+			background-color: #ff66b2;
+			color: white;
+			padding: 10px 20px;
+			border-radius: 5px;
+			text-decoration: none;
+			font-weight: 500;
+			transition: all 0.3s ease;
+		}
+
+		.back-btn:hover {
+			background-color: #ff3385;
+			color: white;
+			transform: translateY(-2px);
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+		}
+
+		.report-cards {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+			gap: 25px;
+			margin-top: 30px;
+		}
+
+		.report-card {
+			background-color: #ffffff;
+			border-radius: 12px;
+			padding: 30px;
+			box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+			transition: transform 0.3s ease, box-shadow 0.3s ease;
+			text-align: center;
+		}
+
+		.report-card:hover {
+			transform: translateY(-8px);
+			box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+		}
+
+		.report-card .icon {
+			font-size: 4rem;
+			margin-bottom: 20px;
+		}
+
+		.report-card h3 {
+			color: #333;
+			margin-bottom: 15px;
+			font-weight: 600;
+		}
+
+		.report-card p {
+			color: #666;
+			margin-bottom: 25px;
+			line-height: 1.6;
+		}
+
+		.btn-report {
+			background-color: #ff66b2;
+			color: white;
+			padding: 12px 30px;
+			border-radius: 8px;
+			text-decoration: none;
+			font-weight: 500;
+			display: inline-block;
+			transition: all 0.3s ease;
+			border: none;
+		}
+
+		.btn-report:hover {
+			background-color: #ff3385;
+			color: white;
+			transform: translateY(-2px);
+			box-shadow: 0 4px 12px rgba(255, 102, 178, 0.4);
+		}
+
+		.btn-report.btn-student {
+			background-color: #66ff99;
+			color: #333;
+		}
+
+		.btn-report.btn-student:hover {
+			background-color: #33ff66;
+			color: #333;
+		}
+
+		.btn-report.btn-course {
+			background-color: #66b3ff;
+			color: white;
+		}
+
+		.btn-report.btn-course:hover {
+			background-color: #3399ff;
+			color: white;
+		}
+
+		.btn-report.btn-teacher {
+			background-color: #ffcc66;
+			color: #333;
+		}
+
+		.btn-report.btn-teacher:hover {
+			background-color: #ffb833;
+			color: #333;
+		}
+
+		@@media (max-width: 768px) {
+			.report-cards {
+				grid-template-columns: 1fr;
+			}
+
+			.back-btn {
+				position: relative;
+				top: 0;
+				left: 0;
+				margin-bottom: 20px;
+				display: inline-block;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="admin-container">
+		<a asp-action="Index" asp-controller="Admin" class="back-btn">← Geri Dön</a>
+
+		<div class="page-header">
+			<h1>📈 Raporlar</h1>
+			<p style="color: #666; margin-top: 10px;">Sistem raporlarını görüntüleyin ve analiz edin</p>
+		</div>
+
+		<div class="report-cards">
+			<div class="report-card">
+				<div class="icon">👨‍🎓</div>
+				<h3>Öğrenci Raporu</h3>
+				<p>Öğrencilerin bilgilerini, sınıflarını, ortalamalarını ve kayıt durumlarını görüntüleyin.</p>
+				<a asp-action="OgrenciRaporu" asp-controller="Admin" class="btn-report btn-student">Raporu Görüntüle</a>
+			</div>
+
+			<div class="report-card">
+				<div class="icon">📚</div>
+				<h3>Ders Raporu</h3>
+				<p>Derslerin detaylarını, öğrenci sayılarını, kontenjan durumlarını ve öğretmen bilgilerini görüntüleyin.</p>
+				<a asp-action="DersRaporu" asp-controller="Admin" class="btn-report btn-course">Raporu Görüntüle</a>
+			</div>
+
+			<div class="report-card">
+				<div class="icon">👨‍🏫</div>
+				<h3>Öğretmen Raporu</h3>
+				<p>Öğretmenlerin bilgilerini, verdikleri dersleri ve öğrenci sayılarını görüntüleyin.</p>
+				<a asp-action="OgretmenRaporu" asp-controller="Admin" class="btn-report btn-teacher">Raporu Görüntüle</a>
+			</div>
+		</div>
+	</div>
+
+	<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

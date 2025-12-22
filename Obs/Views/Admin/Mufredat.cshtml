@@ -7,6 +7,7 @@
 	var mufredat = ViewBag.Mufredat as Dictionary<string, List<MufredatDersi>> ?? new Dictionary<string, List<MufredatDersi>>();
 	var toplamKrediler = ViewBag.ToplamKredi as Dictionary<string, int> ?? new Dictionary<string, int>();
 	var secmeliDersSecenekleri = ViewBag.SecmeliDersSecenekleri as Dictionary<string, List<string>> ?? new Dictionary<string, List<string>>();
+	var veritabaniDersDurumu = ViewBag.VeritabaniDersDurumu as Dictionary<string, HashSet<string>> ?? new Dictionary<string, HashSet<string>>();
 	var sinifSirasi = new List<string> { "1. Sınıf", "2. Sınıf", "3. Sınıf", "4. Sınıf" };
 }
 
@@ -197,6 +198,7 @@
 								<tr>
 									<th>Ders Adı</th>
 									<th class="text-center" style="width: 120px;">Kredi</th>
+									<th class="text-center" style="width: 150px;">Durum</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -206,6 +208,10 @@
 									var secenekler = isSecmeli && secmeliDersSecenekleri.ContainsKey(ders.DersAdi) 
 										? secmeliDersSecenekleri[ders.DersAdi] 
 										: null;
+									
+									// Veritabanında bu ders var mı kontrol et
+									var dersVeritabanindaVar = veritabaniDersDurumu.ContainsKey(sinif) && 
+									                          veritabaniDersDurumu[sinif].Contains(ders.DersAdi);
 									
 									<tr>
 										<td>
@@ -244,6 +250,16 @@
 											else
 											{
 												<span style="color: #999; font-size: 0.85rem;">-</span>
+											}
+										</td>
+										<td class="text-center">
+											@if (dersVeritabanindaVar)
+											{
+												<span class="badge bg-success" style="font-size: 0.85rem;">✓ Veritabanında</span>
+											}
+											else
+											{
+												<span class="badge bg-warning" style="font-size: 0.85rem; color: #333;">⚠ Eksik</span>
 											}
 										</td>
 									</tr>

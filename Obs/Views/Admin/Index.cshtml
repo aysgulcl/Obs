@@ -20,6 +20,34 @@
 			margin: 0;
 			padding: 20px;
 			min-height: 100vh;
+			animation: fadeIn 0.5s ease-in;
+		}
+
+		@@keyframes fadeIn {
+			from { opacity: 0; }
+			to { opacity: 1; }
+		}
+
+		@@keyframes slideInUp {
+			from {
+				opacity: 0;
+				transform: translateY(30px);
+			}
+			to {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		}
+
+		@@keyframes slideInRight {
+			from {
+				opacity: 0;
+				transform: translateX(30px);
+			}
+			to {
+				opacity: 1;
+				transform: translateX(0);
+			}
 		}
 
 		/* Ana container */
@@ -35,6 +63,7 @@
 			border-radius: 10px;
 			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 			margin-bottom: 30px;
+			animation: slideInUp 0.6s ease-out;
 		}
 
 		.page-header h1 {
@@ -50,6 +79,19 @@
 			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 			margin-bottom: 30px;
 			overflow: hidden;
+			animation: slideInUp 0.6s ease-out;
+			animation-fill-mode: both;
+			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+		}
+
+		.card:nth-child(1) { animation-delay: 0.1s; }
+		.card:nth-child(2) { animation-delay: 0.2s; }
+		.card:nth-child(3) { animation-delay: 0.3s; }
+		.card:nth-child(4) { animation-delay: 0.4s; }
+
+		.card:hover {
+			transform: translateY(-5px);
+			box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
 		}
 
 		.card-header {
@@ -85,11 +127,21 @@
 
 		.table tbody tr {
 			border-bottom: 1px solid #ffccf2;
-			transition: background-color 0.3s ease;
+			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+			animation: fadeIn 0.5s ease-out;
+			animation-fill-mode: both;
 		}
+
+		.table tbody tr:nth-child(1) { animation-delay: 0.1s; }
+		.table tbody tr:nth-child(2) { animation-delay: 0.2s; }
+		.table tbody tr:nth-child(3) { animation-delay: 0.3s; }
+		.table tbody tr:nth-child(4) { animation-delay: 0.4s; }
+		.table tbody tr:nth-child(5) { animation-delay: 0.5s; }
 
 		.table tbody tr:hover {
 			background-color: #fff5fc;
+			transform: scale(1.01);
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 		}
 
 		.table tbody td {
@@ -127,8 +179,28 @@
 			border-radius: 5px;
 			padding: 10px 20px;
 			font-weight: 500;
-			transition: all 0.3s ease;
+			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 			border: none;
+			position: relative;
+			overflow: hidden;
+		}
+
+		.btn::before {
+			content: '';
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: 0;
+			height: 0;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, 0.3);
+			transform: translate(-50%, -50%);
+			transition: width 0.6s, height 0.6s;
+		}
+
+		.btn:hover::before {
+			width: 300px;
+			height: 300px;
 		}
 
 		.btn-success {
@@ -138,8 +210,12 @@
 
 		.btn-success:hover {
 			background-color: #33ff66;
-			transform: translateY(-2px);
-			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+			transform: translateY(-2px) scale(1.02);
+			box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+		}
+
+		.btn-success:active {
+			transform: translateY(0) scale(0.98);
 		}
 
 		.btn-danger {
@@ -149,8 +225,12 @@
 
 		.btn-danger:hover {
 			background-color: #ff0044;
-			transform: translateY(-2px);
-			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+			transform: translateY(-2px) scale(1.02);
+			box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+		}
+
+		.btn-danger:active {
+			transform: translateY(0) scale(0.98);
 		}
 
 		.btn-primary {
@@ -160,8 +240,12 @@
 
 		.btn-primary:hover {
 			background-color: #ff3385;
-			transform: translateY(-2px);
-			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+			transform: translateY(-2px) scale(1.02);
+			box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+		}
+
+		.btn-primary:active {
+			transform: translateY(0) scale(0.98);
 		}
 
 		.btn-outline-secondary {
@@ -193,6 +277,13 @@
 			border: none;
 			padding: 15px 20px;
 			margin-bottom: 20px;
+			animation: slideInRight 0.5s ease-out;
+			transition: all 0.3s ease;
+		}
+
+		.alert:hover {
+			transform: translateX(-5px);
+			box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 		}
 
 		.alert-success {
@@ -509,6 +600,16 @@
 				<p>Ders kayıt zamanlarını oluşturun, aktif/pasif yapın ve yönetin.</p>
 				<a class="btn btn-primary" asp-action="DersKayitZamani" asp-controller="Admin">Yönet</a>
 			</div>
+			<div class="feature-card">
+				<h5>📊 Anlık Ders Kayıtları</h5>
+				<p>Öğrencilerin alttan, üstten derslerini ve anlık kayıt durumlarını detaylı görüntüleyin.</p>
+				<a class="btn btn-info" style="color: white;" asp-action="AnlikDersKayitlari" asp-controller="Admin">Detaylı Gör</a>
+			</div>
+			<div class="feature-card">
+				<h5>📈 Raporlar</h5>
+				<p>Öğrenci, ders ve öğretmen raporlarını görüntüleyin ve analiz edin.</p>
+				<a class="btn btn-primary" asp-action="Raporlar" asp-controller="Admin">Raporları Görüntüle</a>
+			</div>
 		</div>
 
 		<!-- Ders Kayıt İstatistikleri -->
@@ -545,93 +646,173 @@
 										var dolulukRenk = dolulukOrani >= 100 ? "#ff3366" : (dolulukOrani >= 80 ? "#ffcc00" : "#66ff99");
 										var dolulukYuzde = Math.Round(dolulukOrani, 1);
 										
-										<tr>
-											<td><span class="badge bg-secondary">@ders.Sinif</span></td>
-											<td>
-												@{
-													var secmeliSecenekler = donem.IsSecmeli && ((dynamic)donem).SecmeliDersSecenekleri != null 
-														? ((List<string>)((dynamic)donem).SecmeliDersSecenekleri) 
-														: null;
-												}
-												@if (secmeliSecenekler != null && secmeliSecenekler.Any())
-												{
-													<div style="background-color: #fff5fc; padding: 10px; border-radius: 6px; border: 2px solid #ff66b2;">
-														<strong style="color: #c2185b;">@ders.DersAdi</strong>
-														<small style="color: #666; display: block; margin-top: 4px; margin-bottom: 6px; font-style: italic;">
-															(Birinden biri seçilmek zorunda)
-														</small>
-														<div style="margin-top: 6px; padding-left: 12px;">
-															@foreach (var secenek in secmeliSecenekler)
-															{
-																<div style="color: #333; font-size: 0.9rem; margin-bottom: 4px; padding: 4px; background-color: #fff; border-left: 2px solid #ff99cc; border-radius: 3px;">
-																	• @secenek
-																</div>
-															}
-														</div>
-													</div>
-												}
-												else
-												{
-													<strong>@ders.DersAdi</strong>
-												}
-											</td>
-											<td>@donem.Donem</td>
-											<td>
-												@if (donem.IsSecmeli)
-												{
-													<span class="badge bg-success">Seçmeli</span>
-												}
-												else
-												{
-													<span class="badge bg-warning" style="background-color: #ffcc99 !important; color: #333;">Zorunlu</span>
-												}
-											</td>
-											<td>@donem.Kredi</td>
-											<td style="text-align: center;">
-												<span class="badge" style="background-color: #66b3ff; color: white; font-size: 1rem; padding: 6px 12px;">
-													@donem.OgrenciSayisi
-												</span>
-											</td>
-											<td style="text-align: center;">
-												@if (donem.IsSecmeli)
-												{
-													@if (donem.Kontenjan == 0)
+										// Seçmeli ders grubu kontrolü
+										var secmeliSecenekler = donem.IsSecmeli && ((dynamic)donem).SecmeliDersSecenekleri != null 
+											? ((List<string>)((dynamic)donem).SecmeliDersSecenekleri) 
+											: null;
+										var secmeliDersDetaylari = donem.IsSecmeli && ((dynamic)donem).SecmeliDersDetaylari != null
+											? ((IEnumerable<dynamic>)((dynamic)donem).SecmeliDersDetaylari)
+											: null;
+										
+										@if (secmeliDersDetaylari != null && secmeliDersDetaylari.Any())
+										{
+											// Seçmeli ders grubu için her ders seçeneğini ayrı satır olarak göster
+											var rowIndex = 0;
+											@foreach (var dersDetay in secmeliDersDetaylari)
+											{
+												var dersDetayDolulukOrani = (double)dersDetay.DoluOran;
+												var dersDetayDolulukRenk = dersDetayDolulukOrani >= 100 ? "#ff3366" : (dersDetayDolulukOrani >= 80 ? "#ffcc00" : "#66ff99");
+												var dersDetayDolulukYuzde = Math.Round(dersDetayDolulukOrani, 1);
+												
+												<tr style="@(rowIndex == 0 ? "" : "background-color: #fff5fc;")">
+													@if (rowIndex == 0)
 													{
-														<span class="badge bg-warning" style="color: #333;">Belirlenmedi</span>
+														<td rowspan="@secmeliDersDetaylari.Count()"><span class="badge bg-secondary">@ders.Sinif</span></td>
+														<td rowspan="@secmeliDersDetaylari.Count()">
+															<div style="background-color: #fff5fc; padding: 10px; border-radius: 6px; border: 2px solid #ff66b2;">
+																<strong style="color: #c2185b;">@ders.DersAdi</strong>
+																<small style="color: #666; display: block; margin-top: 4px; margin-bottom: 6px; font-style: italic;">
+																	(Birinden biri seçilmek zorunda)
+																</small>
+															</div>
+														</td>
+														<td rowspan="@secmeliDersDetaylari.Count()">@donem.Donem</td>
+														<td rowspan="@secmeliDersDetaylari.Count()">
+															<span class="badge bg-success">Seçmeli</span>
+														</td>
+														<td rowspan="@secmeliDersDetaylari.Count()">@donem.Kredi</td>
 													}
-													else if (donem.DersProgramiId > 0)
+													<td style="text-align: center;">
+														<div style="margin-bottom: 4px;">
+															<strong style="color: #c2185b; font-size: 0.9rem;">@dersDetay.DersAdi</strong>
+														</div>
+														<span class="badge" style="background-color: #66b3ff; color: white; font-size: 1rem; padding: 6px 12px;">
+															@dersDetay.OgrenciSayisi
+														</span>
+													</td>
+													<td style="text-align: center;">
+														@if (dersDetay.DersProgramiId > 0)
+														{
+															<form asp-action="KontenjanGuncelle" method="post" style="display: inline;" onsubmit="return confirm('Kontenjanı güncellemek istediğinizden emin misiniz?');">
+																@Html.AntiForgeryToken()
+																<input type="hidden" name="dersProgramiId" value="@dersDetay.DersProgramiId" />
+																<input type="number" name="kontenjan" value="@(dersDetay.Kontenjan > 0 ? dersDetay.Kontenjan : 30)" min="1" max="200" 
+																	   class="form-control form-control-sm d-inline-block" style="width: 80px; display: inline;" 
+																	   placeholder="Kontenjan" 
+																	   onchange="this.form.submit();" />
+																@if (dersDetay.Kontenjan == 0)
+																{
+																	<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">(Henüz belirlenmedi)</small>
+																}
+															</form>
+														}
+														else
+														{
+															@if (dersDetay.Kontenjan == 0)
+															{
+																<span class="badge bg-warning" style="color: #333;">Belirlenmedi</span>
+																<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+																	(Ders veritabanında yok)
+																</small>
+															}
+															else
+															{
+																<span>@dersDetay.Kontenjan</span>
+																<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+																	(Ders veritabanında yok - güncellenemez)
+																</small>
+															}
+														}
+													</td>
+													<td style="text-align: center;">
+														<span class="badge" style="background-color: @dersDetayDolulukRenk; color: @(dersDetayDolulukOrani >= 80 ? "white" : "#333");">
+															%@dersDetayDolulukYuzde
+														</span>
+													</td>
+												</tr>
+												rowIndex++;
+											}
+										}
+										else
+										{
+											// Normal ders (zorunlu veya gruplanmamış seçmeli)
+											<tr>
+												<td><span class="badge bg-secondary">@ders.Sinif</span></td>
+												<td>
+													<strong>@ders.DersAdi</strong>
+												</td>
+												<td>@donem.Donem</td>
+												<td>
+													@if (donem.IsSecmeli)
 													{
-														<form asp-action="KontenjanGuncelle" method="post" style="display: inline;" onsubmit="return confirm('Kontenjanı güncellemek istediğinizden emin misiniz?');">
-															@Html.AntiForgeryToken()
-															<input type="hidden" name="dersProgramiId" value="@donem.DersProgramiId" />
-															<input type="number" name="kontenjan" value="@donem.Kontenjan" min="1" max="200" 
-																   class="form-control form-control-sm d-inline-block" style="width: 80px; display: inline;" 
-																   onchange="this.form.submit();" />
-														</form>
+														<span class="badge bg-success">Seçmeli</span>
 													}
 													else
 													{
-														<span>@donem.Kontenjan</span>
+														<span class="badge bg-warning" style="background-color: #ffcc99 !important; color: #333;">Zorunlu</span>
 													}
-												}
-												else
-												{
-													<span class="badge bg-secondary">Sınırsız</span>
-												}
-											</td>
-											<td style="text-align: center;">
-												@if (donem.IsSecmeli)
-												{
-													<span class="badge" style="background-color: @dolulukRenk; color: @(dolulukOrani >= 80 ? "white" : "#333");">
-														%@dolulukYuzde
+												</td>
+												<td>@donem.Kredi</td>
+												<td style="text-align: center;">
+													<span class="badge" style="background-color: #66b3ff; color: white; font-size: 1rem; padding: 6px 12px;">
+														@donem.OgrenciSayisi
 													</span>
-												}
-												else
-												{
-													<span class="text-muted">-</span>
-												}
-											</td>
-										</tr>
+												</td>
+												<td style="text-align: center;">
+													@if (donem.IsSecmeli)
+													{
+														@if (donem.DersProgramiId > 0)
+														{
+															<form asp-action="KontenjanGuncelle" method="post" style="display: inline;" onsubmit="return confirm('Kontenjanı güncellemek istediğinizden emin misiniz?');">
+																@Html.AntiForgeryToken()
+																<input type="hidden" name="dersProgramiId" value="@donem.DersProgramiId" />
+																<input type="number" name="kontenjan" value="@(donem.Kontenjan > 0 ? donem.Kontenjan : 30)" min="1" max="200" 
+																	   class="form-control form-control-sm d-inline-block" style="width: 80px; display: inline;" 
+																	   placeholder="Kontenjan" 
+																	   onchange="this.form.submit();" />
+																@if (donem.Kontenjan == 0)
+																{
+																	<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">(Henüz belirlenmedi)</small>
+																}
+															</form>
+														}
+														else
+														{
+															@if (donem.Kontenjan == 0)
+															{
+																<span class="badge bg-warning" style="color: #333;">Belirlenmedi</span>
+																<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+																	(Ders veritabanında yok - "Ders Programı" sayfasından ekleyin)
+																</small>
+															}
+															else
+															{
+																<span>@donem.Kontenjan</span>
+																<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+																	(Ders veritabanında yok - güncellenemez)
+																</small>
+															}
+														}
+													}
+													else
+													{
+														<span class="badge bg-secondary">Sınırsız</span>
+													}
+												</td>
+												<td style="text-align: center;">
+													@if (donem.IsSecmeli)
+													{
+														<span class="badge" style="background-color: @dolulukRenk; color: @(dolulukOrani >= 80 ? "white" : "#333");">
+															%@dolulukYuzde
+														</span>
+													}
+													else
+													{
+														<span class="text-muted">-</span>
+													}
+												</td>
+											</tr>
+										}
 									}
 								}
 							</tbody>

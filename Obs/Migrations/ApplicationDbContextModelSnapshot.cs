@@ -152,7 +152,7 @@ namespace Obs.Migrations
 
                     b.HasKey("UserId", "LoginProvider", "Name");
 
-                    b.ToTable("KullaniciJetonlari", (string)null);
+                    b.ToTable("AspNetUserTokens", (string)null);
                 });
 
             modelBuilder.Entity("Obs.Models.AktifDonem", b =>
@@ -189,6 +189,9 @@ namespace Obs.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AkademikYil", "Donem")
+                        .IsUnique();
 
                     b.ToTable("AktifDonemler", (string)null);
                 });
@@ -317,6 +320,9 @@ namespace Obs.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AkademikYil", "Donem")
+                        .IsUnique();
+
                     b.ToTable("DersKayitZamanlari", (string)null);
                 });
 
@@ -354,7 +360,7 @@ namespace Obs.Migrations
 
                     b.Property<string>("OgretmenId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Saat")
                         .IsRequired()
@@ -369,7 +375,47 @@ namespace Obs.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OgretmenId");
+
                     b.ToTable("DersProgramlari", (string)null);
+                });
+
+            modelBuilder.Entity("Obs.Models.Ogrenci", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("GuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("KayitYili")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OgrenciNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("OlusturmaTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OgrenciNo")
+                        .IsUnique();
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("Ogrenciler", (string)null);
                 });
 
             modelBuilder.Entity("Obs.Models.OgrenciDersKaydi", b =>
@@ -381,6 +427,9 @@ namespace Obs.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int>("AkademikYil")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ButNot")
                         .HasColumnType("int");
 
                     b.Property<int>("DersProgramiId")
@@ -419,14 +468,25 @@ namespace Obs.Migrations
 
                     b.Property<string>("StudentId")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<int?>("VizeNot")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
-                    b.ToTable("OgrenciDersKayitlari", (string)null);
+                    b.HasIndex("DersProgramiId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("AkademikYil", "Donem");
+
+                    b.ToTable("OgrenciDersKayitlari", null, t =>
+                        {
+                            t.HasTrigger("TRG_PreventRequiredCourseModification");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("Obs.Models.OgrenciDonemAGNO", b =>
@@ -459,10 +519,43 @@ namespace Obs.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AkademikYil", "Donem");
+
                     b.HasIndex("StudentId", "AkademikYil", "Donem")
                         .IsUnique();
 
                     b.ToTable("OgrenciDonemAGNOLari", (string)null);
+                });
+
+            modelBuilder.Entity("Obs.Models.Ogretmen", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("GuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OgretmenNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("OlusturmaTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("Ogretmenler", (string)null);
                 });
 
             modelBuilder.Entity("Obs.Models.SinavTarihi", b =>
@@ -503,6 +596,42 @@ namespace Obs.Migrations
                     b.HasIndex("DersProgramiId");
 
                     b.ToTable("SinavTarihleri", (string)null);
+                });
+
+            modelBuilder.Entity("Obs.Models.SinifDonem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AkademikYil")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Aktif")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Donem")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("GuncellemeTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OlusturmaTarihi")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Sinif")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sinif", "AkademikYil", "Donem")
+                        .IsUnique();
+
+                    b.ToTable("SinifDonemler", (string)null);
                 });
 
             modelBuilder.Entity("Obs.Models.SistemTarihi", b =>
@@ -579,6 +708,83 @@ namespace Obs.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Obs.Models.DersProgrami", b =>
+                {
+                    b.HasOne("Obs.Models.ApplicationUser", "Ogretmen")
+                        .WithMany()
+                        .HasForeignKey("OgretmenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ogretmen");
+                });
+
+            modelBuilder.Entity("Obs.Models.Ogrenci", b =>
+                {
+                    b.HasOne("Obs.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Obs.Models.OgrenciDersKaydi", b =>
+                {
+                    b.HasOne("Obs.Models.DersProgrami", "DersProgrami")
+                        .WithMany()
+                        .HasForeignKey("DersProgramiId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Obs.Models.ApplicationUser", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Obs.Models.DersKayitZamani", null)
+                        .WithMany()
+                        .HasForeignKey("AkademikYil", "Donem")
+                        .HasPrincipalKey("AkademikYil", "Donem")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("DersProgrami");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Obs.Models.OgrenciDonemAGNO", b =>
+                {
+                    b.HasOne("Obs.Models.ApplicationUser", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Obs.Models.AktifDonem", null)
+                        .WithMany()
+                        .HasForeignKey("AkademikYil", "Donem")
+                        .HasPrincipalKey("AkademikYil", "Donem")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Obs.Models.Ogretmen", b =>
+                {
+                    b.HasOne("Obs.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Obs.Models.SinavTarihi", b =>

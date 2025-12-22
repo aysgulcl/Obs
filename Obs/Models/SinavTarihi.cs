@@ -18,7 +18,7 @@ namespace Obs.Models
 		[Required]
 		[Display(Name = "Sınav Tipi")]
 		[StringLength(20)]
-		public string SinavTipi { get; set; } // "Vize" veya "Final"
+		public string SinavTipi { get; set; } // "Vize", "Final" veya "Büt" (Bütünleme)
 
 		[Required]
 		[Display(Name = "Sınav Tarihi")]

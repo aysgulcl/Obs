@@ -31,8 +31,6 @@ namespace Obs.Controllers
 			// Dummy dersleri sil (her zaman çalışsın)
 			await DeleteDummyDerslerAsync();
 
-			// 1. ve 2. sınıf derslerini otomatik ekle (eksik olanları)
-			await EnsureBirVeIkiSinifDersleriAsync();
 
 			// Sistem tarihini kontrol et ve öğrenci sınıflarını güncelle (sadece sistem tarihi değiştiğinde)
 			// Bu kontrol SistemTarihiService içinde yapılıyor, burada çağırmaya gerek yok
@@ -58,10 +56,8 @@ namespace Obs.Controllers
 			// Ders kayıt istatistikleri - Hangi dersi kaç öğrenci almış (anlık)
 			// ÖNEMLİ: Regex kullanımı için önce verileri belleğe çek, sonra filtrele
 			// Entity Framework Core Regex'i SQL'e çeviremez
-			var tumDerslerDb = await _context.DersProgramlari
-				.ToListAsync();
-			
-			var tumDersler = tumDerslerDb
+			var tumDerslerDbRaw = await _context.DersProgramlari.ToListAsync();
+			var tumDersler = tumDerslerDbRaw
 				.Where(d => !d.DersAdi.StartsWith("Ders ") && 
 				           !(d.DersAdi.Length <= 5 && Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")) &&
 				           !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase))
@@ -97,6 +93,7 @@ namespace Obs.Controllers
 			// ÖNEMLİ: SADECE müfredatta tanımlı 30 kredilik dersleri göster!
 			var krediHaritasiForStats = DefaultKrediHaritasi();
 			var mufredatDersleriList = new List<DersProgrami>();
+			var guncellenecekDersler = new List<DersProgrami>(); // Donem değeri güncellenecek dersler
 			
 			foreach (var sinifKvp in mufredatDersleri)
 			{
@@ -132,16 +129,24 @@ namespace Obs.Controllers
 					
 					// Veritabanında bu ders var mı kontrol et (SADECE müfredattaki ders adıyla eşleşen)
 					// ÖNEMLİ: Donem kontrolünü kaldır, çünkü veritabanındaki Donem bilgisi yanlış olabilir
+					// ÖNEMLİ: Veritabanındaki tüm dersleri kontrol et (Donem değeri ne olursa olsun)
+					// ÖNEMLİ: Ders adlarını trim et ve case-insensitive karşılaştır
+					var dersAdiTrimmed = dersAdi?.Trim() ?? "";
 					var dbDers = tumDersler.FirstOrDefault(d => 
 						d.Sinif == sinif && 
-						d.DersAdi.Equals(dersAdi, StringComparison.OrdinalIgnoreCase));
+						(d.DersAdi?.Trim() ?? "").Equals(dersAdiTrimmed, StringComparison.OrdinalIgnoreCase));
 					
 					if (dbDers != null)
 					{
 						// Veritabanında varsa onu kullan, ama müfredattaki bilgileri kullan
 						dbDers.Kredi = kredi; // Müfredattaki kredi bilgisini kullan
 						dbDers.IsSecmeli = isSecmeli; // Müfredattaki seçmeli bilgisini kullan
-						dbDers.Donem = aktifDonem; // Müfredattaki dönem bilgisini kullan (önemli!)
+						// ÖNEMLİ: Veritabanındaki dersin Donem değerini de güncelle
+						if (dbDers.Donem != aktifDonem)
+						{
+							dbDers.Donem = aktifDonem;
+							guncellenecekDersler.Add(dbDers); // Toplu güncelleme için listeye ekle
+						}
 						mufredatDersleriList.Add(dbDers);
 					}
 					else
@@ -162,9 +167,46 @@ namespace Obs.Controllers
 				}
 			}
 			
+			// Toplu güncelleme: Donem değeri yanlış olan dersleri güncelle
+			if (guncellenecekDersler.Any())
+			{
+				await _context.SaveChangesAsync();
+			}
+			
 			// Duplicate'leri kaldır (aynı ders adı + sınıf + dönem)
 			// SADECE müfredatta tanımlı dersler kalacak
-			mufredatDersleriList = mufredatDersleriList
+			// ÖNEMLİ: Veritabanında olmayan dersler de (Id=0) listeye eklenmeli
+			// ÖNEMLİ: Müfredattaki tüm ders adlarını normalize et (trim + case-insensitive)
+			var normalizedMufredat = mufredatDersleri.ToDictionary(
+				kvp => kvp.Key,
+				kvp => new HashSet<string>(
+					kvp.Value.Select(d => d?.Trim() ?? ""),
+					StringComparer.OrdinalIgnoreCase
+				)
+			);
+			
+			// ÖNEMLİ: Duplicate kontrolünden ÖNCE, mufredatDersleriList'teki tüm derslerin müfredatta olduğundan emin ol
+			// Ayrıca, ders adlarını normalize et (trim)
+			var normalizedDersler = mufredatDersleriList
+				.Select(d => {
+					// Ders adını normalize et
+					var normalizedDersAdi = d.DersAdi?.Trim() ?? "";
+					// Yeni bir DersProgrami objesi oluştur (normalize edilmiş ders adı ile)
+					return new DersProgrami
+					{
+						Id = d.Id,
+						DersAdi = normalizedDersAdi, // Normalize edilmiş ders adı
+						Sinif = d.Sinif,
+						Bolum = d.Bolum,
+						Donem = d.Donem,
+						Kredi = d.Kredi,
+						IsSecmeli = d.IsSecmeli,
+						Kontenjan = d.Kontenjan
+					};
+				})
+				.ToList();
+			
+			mufredatDersleriList = normalizedDersler
 				.Where(d => {
 					// Kredi kontrolü: Sadece müfredatta tanımlı dersler (kredi > 0)
 					if (d.Kredi == 0)
@@ -172,13 +214,31 @@ namespace Obs.Controllers
 					
 					// Müfredat kontrolü: Ders adı müfredatta olmalı
 					var sinifNumarasi = ParseSinif(d.Sinif);
-					if (!mufredatDersleri.ContainsKey(d.Sinif))
+					if (!normalizedMufredat.ContainsKey(d.Sinif))
 						return false;
 					
-					var mufredatList = mufredatDersleri[d.Sinif];
-					return mufredatList.Contains(d.DersAdi, StringComparer.OrdinalIgnoreCase);
+					var mufredatList = normalizedMufredat[d.Sinif];
+					// ÖNEMLİ: Ders adı zaten normalize edilmiş (trim edilmiş)
+					var dersAdiTrimmed = d.DersAdi?.Trim() ?? "";
+					// HashSet zaten case-insensitive (StringComparer.OrdinalIgnoreCase ile oluşturuldu)
+					var dersMufredattaVar = mufredatList.Contains(dersAdiTrimmed);
+					
+					// ÖNEMLİ: Müfredatta varsa ve aktif dönemdeyse ekle (veritabanında olmasa bile)
+					if (dersMufredattaVar)
+					{
+						var mufredatDonem = GetDonemFromDersAdi(dersAdiTrimmed, sinifNumarasi);
+						// Aktif dönemdeki dersleri ekle
+						return mufredatDonem == aktifDonem;
+					}
+					
+					return false;
 				})
-				.GroupBy(d => new { d.DersAdi, d.Sinif, d.Bolum, d.Donem })
+				.GroupBy(d => new { 
+					DersAdi = (d.DersAdi?.Trim() ?? "").ToUpperInvariant(), 
+					d.Sinif, 
+					d.Bolum, 
+					d.Donem 
+				})
 				.Select(g => g.First())
 				.ToList();
 
@@ -245,12 +305,16 @@ namespace Obs.Controllers
 				int ogrenciSayisi = 0;
 				
 				// Ders adına göre tüm DersProgrami ID'lerini bul (Donem kontrolü yapmadan, çünkü veritabanındaki Donem yanlış olabilir)
-				var dersProgramiIds = await _context.DersProgramlari
-					.Where(dp => dp.DersAdi == ders.DersAdi && 
-					            dp.Sinif == ders.Sinif && 
-					            dp.Bolum == ders.Bolum)
-					.Select(dp => dp.Id)
+				// ÖNEMLİ: Önce tüm dersleri belleğe çek, sonra trim ve case-insensitive karşılaştır
+				var dersAdiForQuery = ders.DersAdi?.Trim() ?? "";
+				var tumDersProgramlari = await _context.DersProgramlari
+					.Where(dp => dp.Sinif == ders.Sinif && dp.Bolum == ders.Bolum)
 					.ToListAsync();
+				
+				var dersProgramiIds = tumDersProgramlari
+					.Where(dp => (dp.DersAdi?.Trim() ?? "").Equals(dersAdiForQuery, StringComparison.OrdinalIgnoreCase))
+					.Select(dp => dp.Id)
+					.ToList();
 				
 				if (dersProgramiIds.Any())
 				{
@@ -275,7 +339,8 @@ namespace Obs.Controllers
 					OgrenciSayisi = ogrenciSayisi,
 					DoluOran = ders.IsSecmeli && ders.Kontenjan > 0 ? (double)ogrenciSayisi / ders.Kontenjan * 100 : 0, // Sadece seçmeli dersler için doluluk oranı
 					DersProgramiId = ders.IsSecmeli ? ders.Id : 0,
-					SecmeliDersSecenekleri = (List<string>)null // Zorunlu dersler için null
+					SecmeliDersSecenekleri = (List<string>)null, // Zorunlu dersler için null
+					SecmeliDersDetaylari = (List<dynamic>)null // Zorunlu dersler için null
 				});
 			}
 			
@@ -303,20 +368,110 @@ namespace Obs.Controllers
 				
 				// Seçmeli ders grubu adını belirle
 				var sinifNumarasi = ParseSinif(sinif);
-				int secmeliDersNumarasi = 0;
+				string secmeliDersGrubuAdi;
+				var donemAdi = aktifDonem == 1 ? "Güz" : "Bahar";
+				
 				if (sinifNumarasi == 3)
 				{
-					secmeliDersNumarasi = aktifDonem == 1 ? grupId : grupId + 3; // Güz: I, II, III | Bahar: IV, V, VI
+					if (aktifDonem == 1)
+					{
+						// 3. sınıf Güz: I, II, III
+						var secmeliDersNumarasi = grupId;
+						secmeliDersGrubuAdi = $"Seçmeli Ders {GetSecmeliDersRomaNumarasi(secmeliDersNumarasi)}";
+					}
+					else
+					{
+						// 3. sınıf Bahar: III, IV, Üniversite Seçmeli Ders II
+						if (grupId == 1)
+						{
+							secmeliDersGrubuAdi = "Seçmeli Ders III";
+						}
+						else if (grupId == 2)
+						{
+							secmeliDersGrubuAdi = "Seçmeli Ders IV";
+						}
+						else if (grupId == 3)
+						{
+							secmeliDersGrubuAdi = "Üniversite Seçmeli Ders II";
+						}
+						else
+						{
+							var secmeliDersNumarasi = grupId + 3;
+							secmeliDersGrubuAdi = $"Seçmeli Ders {GetSecmeliDersRomaNumarasi(secmeliDersNumarasi)}";
+						}
+					}
 				}
 				else if (sinifNumarasi == 4)
 				{
-					secmeliDersNumarasi = aktifDonem == 1 ? grupId + 6 : grupId + 9; // Güz: VII, VIII, IX | Bahar: X, XI, XII
+					// 4. sınıf için: Grup adını direkt belirle (veritabanına güvenme, doğru grup adlarını kullan)
+					if (aktifDonem == 1)
+					{
+						// 4. Sınıf Güz: Seçmeli Ders V, VI, Üniversite Seçmeli Ders III
+						if (grupId == 1) secmeliDersGrubuAdi = "Seçmeli Ders V";
+						else if (grupId == 2) secmeliDersGrubuAdi = "Seçmeli Ders VI";
+						else if (grupId == 3) secmeliDersGrubuAdi = "Üniversite Seçmeli Ders III";
+						else
+						{
+							var secmeliDersNumarasi = grupId + 4;
+					secmeliDersGrubuAdi = $"Seçmeli Ders {GetSecmeliDersRomaNumarasi(secmeliDersNumarasi)}";
+						}
+					}
+					else
+					{
+						// 4. Sınıf Bahar: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV
+						if (grupId == 1) secmeliDersGrubuAdi = "Seçmeli Ders VII";
+						else if (grupId == 2) secmeliDersGrubuAdi = "Fakülte Teknik Seçmeli Ders";
+						else if (grupId == 3) secmeliDersGrubuAdi = "Üniversite Seçmeli Ders IV";
+						else
+						{
+							var secmeliDersNumarasi = grupId + 6;
+							secmeliDersGrubuAdi = $"Seçmeli Ders {GetSecmeliDersRomaNumarasi(secmeliDersNumarasi)}";
+						}
+					}
+				}
+				else
+				{
+					// Diğer sınıflar için varsayılan
+					var secmeliDersNumarasi = grupId;
+					secmeliDersGrubuAdi = $"Seçmeli Ders {GetSecmeliDersRomaNumarasi(secmeliDersNumarasi)}";
 				}
 				
-				var secmeliDersGrubuAdi = $"Seçmeli Ders {GetSecmeliDersRomaNumarasi(secmeliDersNumarasi)}";
-				var donemAdi = aktifDonem == 1 ? "Güz" : "Bahar";
+				// Her ders için ayrı ayrı öğrenci sayısı, kontenjan ve doluluk oranı hesapla
+				var secmeliDersDetaylari = new List<dynamic>();
 				
-				// Grubun toplam öğrenci sayısını hesapla (her iki ders için)
+				foreach (var ders in grupDersleri)
+				{
+					// Bu derse kayıtlı öğrenci sayısı
+					var dersOgrenciSayisi = await _context.OgrenciDersKayitlari
+						.Where(k => k.DersProgramiId == ders.Id && 
+						           k.AkademikYil == aktifYil && 
+						           k.Donem == aktifDonem)
+						.CountAsync();
+					
+					// Bu dersin kontenjanı
+					var dersKontenjan = ders.Kontenjan;
+					
+					// Bu dersin doluluk oranı
+					var dersDoluOran = dersKontenjan > 0 ? (double)dersOgrenciSayisi / dersKontenjan * 100 : 0;
+					
+					secmeliDersDetaylari.Add(new
+					{
+						DersAdi = ders.DersAdi,
+						DersProgramiId = ders.Id,
+						Kontenjan = dersKontenjan,
+						OgrenciSayisi = dersOgrenciSayisi,
+						DoluOran = dersDoluOran
+					});
+					
+					// Her ders için DersProgramiId'yi map'e ekle
+					var dersKey = $"{ders.DersAdi}_{sinif}_{aktifDonem}";
+					if (!dersProgramiIdMap.ContainsKey(dersKey) && ders.Id > 0)
+					{
+						dersProgramiIdMap[dersKey] = ders.Id;
+					}
+				}
+				
+				// Grubun toplam öğrenci sayısını hesapla (her iki ders için - benzersiz öğrenciler)
 				var grupDersProgramiIds = grupDersleri.Select(d => d.Id).ToList();
 				var grupOgrenciSayisi = await _context.OgrenciDersKayitlari
 					.Where(k => grupDersProgramiIds.Contains(k.DersProgramiId) && 
@@ -326,12 +481,6 @@ namespace Obs.Controllers
 					.Distinct()
 					.CountAsync();
 				
-				// Grubun kontenjanını hesapla (her iki dersin kontenjanı aynı olmalı)
-				var grupKontenjan = grupDersleri.First().Kontenjan;
-				
-				// Grubun doluluk oranını hesapla
-				var grupDoluOran = grupKontenjan > 0 ? (double)grupOgrenciSayisi / grupKontenjan * 100 : 0;
-				
 				dersKayitIstatistikleri.Add(new
 				{
 					DersAdi = secmeliDersGrubuAdi,
@@ -339,11 +488,12 @@ namespace Obs.Controllers
 					Donem = donemAdi,
 					Kredi = grupDersleri.First().Kredi, // Her ders 3 kredi
 					IsSecmeli = true,
-					Kontenjan = grupKontenjan,
-					OgrenciSayisi = grupOgrenciSayisi,
-					DoluOran = grupDoluOran,
-					DersProgramiId = 0, // Grup için ID yok
-					SecmeliDersSecenekleri = grupDersleri.Select(d => d.DersAdi).ToList() // Alt seçenekler
+					Kontenjan = 0, // Artık grup kontenjanı kullanılmıyor, her ders için ayrı kontenjan var
+					OgrenciSayisi = grupOgrenciSayisi, // Grup toplam öğrenci sayısı (benzersiz)
+					DoluOran = 0, // Artık grup doluluk oranı kullanılmıyor, her ders için ayrı doluluk oranı var
+					DersProgramiId = 0, // Artık grup DersProgramiId kullanılmıyor, her ders için ayrı ID var
+					SecmeliDersSecenekleri = grupDersleri.Select(d => d.DersAdi).ToList(), // Alt seçenekler
+					SecmeliDersDetaylari = secmeliDersDetaylari // Her ders için ayrı kontenjan, öğrenci sayısı ve doluluk oranı
 				});
 			}
 
@@ -366,15 +516,21 @@ namespace Obs.Controllers
 						return donem == (aktifDonem == 1 ? "Güz" : "Bahar");
 					}
 					
-					// Zorunlu dersler için normal kontroller
+					// Zorunlu dersler için müfredat kontrolü yap (veritabanındaki donem değeri yanlış olabilir)
+					var sinifNumarasiForMufredat = ParseSinif(sinif);
+					var mufredatDonemForDers = GetDonemFromDersAdi(dersAdi, sinifNumarasiForMufredat);
+					
+					// ÖNEMLİ: Müfredatta aktif dönemdeki dersleri göster (veritabanında olmasa bile)
+					if (mufredatDonemForDers == aktifDonem)
+					{
+						return true;
+					}
+					
 					// 3. sınıf Bahar derslerinin Güz döneminde gösterilmemesini garanti et
 					if (aktifDonem == 1 && sinif.Contains("3. Sınıf", StringComparison.OrdinalIgnoreCase))
 					{
-						var sinifNumarasi = ParseSinif(sinif);
-						var mufredatDonem = GetDonemFromDersAdi(dersAdi, sinifNumarasi);
-						
 						// Eğer müfredatta bu ders Bahar dönemindeyse, Güz döneminde gösterme
-						if (mufredatDonem == 2)
+						if (mufredatDonemForDers == 2)
 							return false;
 					}
 					
@@ -384,14 +540,7 @@ namespace Obs.Controllers
 						return false;
 					}
 					
-					// "Kontrol Sistemleri" ve "Algoritmaların Tasarımı ve Analizi" Bahar dönemi dersleri
-					if (aktifDonem == 1 && (dersAdi.Contains("Kontrol Sistemleri", StringComparison.OrdinalIgnoreCase) || 
-					                         dersAdi.Contains("Algoritmaların Tasarımı ve Analizi", StringComparison.OrdinalIgnoreCase)))
-					{
-						return false;
-					}
-					
-					// Dönem kontrolü: Sadece aktif dönemdeki dersleri göster
+					// Müfredat kontrolü başarısız olduysa, veritabanındaki donem değerine bak (geriye dönük uyumluluk için)
 					return donem == (aktifDonem == 1 ? "Güz" : "Bahar");
 				})
 				.GroupBy(d => new { 
@@ -415,6 +564,9 @@ namespace Obs.Controllers
 						DersProgramiId = ((dynamic)d).DersProgramiId,
 						SecmeliDersSecenekleri = ((dynamic)d).SecmeliDersSecenekleri != null 
 							? ((List<string>)((dynamic)d).SecmeliDersSecenekleri) 
+							: null,
+						SecmeliDersDetaylari = ((dynamic)d).SecmeliDersDetaylari != null
+							? ((IEnumerable<dynamic>)((dynamic)d).SecmeliDersDetaylari)
 							: null
 					}).ToList(),
 					ToplamOgrenciSayisi = g.Sum(d => ((dynamic)d).OgrenciSayisi)
@@ -751,11 +903,11 @@ namespace Obs.Controllers
 					// 5. Yarıyıl (Güz) - Zorunlu
 					"İşletim Sistemleri", "Yazılım Mühendisliği", "Mikrodenetleyiciler", "Veri Tabanı Yönetim Sistemleri",
 					// 5. Yarıyıl (Güz) - Seçmeli
-					"Seçmeli Ders I", "Seçmeli Ders II", "Seçmeli Ders III",
+					"Seçmeli Ders I", "Seçmeli Ders II", "Üniversite Seçmeli Ders I",
 					// 6. Yarıyıl (Bahar) - Zorunlu
 					"Algoritmaların Tasarımı ve Analizi", "Bilgisayar Ağları", "Paralel Programlamaya Giriş", "Kontrol Sistemleri",
 					// 6. Yarıyıl (Bahar) - Seçmeli
-					"Seçmeli Ders IV", "Seçmeli Ders V", "Seçmeli Ders VI"
+					"Seçmeli Ders III", "Seçmeli Ders IV", "Üniversite Seçmeli Ders II"
 				},
 				["4. Sınıf"] = new List<string>
 				{
@@ -958,9 +1110,9 @@ namespace Obs.Controllers
 				else
 				{
 					// Yeni kayıt oluştur
-					_context.DersProgramlari.Add(model);
-					await _context.SaveChangesAsync();
-					TempData["Success"] = "Ders programı başarıyla eklendi.";
+				_context.DersProgramlari.Add(model);
+				await _context.SaveChangesAsync();
+				TempData["Success"] = "Ders programı başarıyla eklendi.";
 				}
 			}
 			else
@@ -970,6 +1122,7 @@ namespace Obs.Controllers
 
 			return RedirectToAction("DersProgrami");
 		}
+
 
 		[HttpPost]
 		[ValidateAntiForgeryToken]
@@ -1119,16 +1272,16 @@ namespace Obs.Controllers
 					// 5. Yarıyıl (Güz) - Seçmeli
 					["Seçmeli Ders I"] = 3,
 					["Seçmeli Ders II"] = 3,
-					["Seçmeli Ders III"] = 3,
+					["Üniversite Seçmeli Ders I"] = 3,
 					// 6. Yarıyıl (Bahar) - Zorunlu + Seçmeli = 30 kredi (Zorunlu: 21, Seçmeli: 9)
 					["Algoritmaların Tasarımı ve Analizi"] = 5,
 					["Bilgisayar Ağları"] = 6,
 					["Paralel Programlamaya Giriş"] = 5,
 					["Kontrol Sistemleri"] = 5,
 					// 6. Yarıyıl (Bahar) - Seçmeli
+					["Seçmeli Ders III"] = 3,
 					["Seçmeli Ders IV"] = 3,
-					["Seçmeli Ders V"] = 3,
-					["Seçmeli Ders VI"] = 3
+					["Üniversite Seçmeli Ders II"] = 3
 				},
 				["4. Sınıf"] = new Dictionary<string, int>
 				{
@@ -1172,6 +1325,12 @@ namespace Obs.Controllers
 			// Müfredattan aktif dönemdeki dersleri oluştur
 			var mufredatDersleriList = new List<DersProgrami>();
 			
+			// ÖNEMLİ: Veritabanındaki tüm 3. sınıf derslerini de kontrol et (müfredatta olmasa bile)
+			// Çünkü bazı dersler veritabanında farklı isimle kayıtlı olabilir
+			var veritabani3SinifDersleri = tumDerslerDb
+				.Where(d => d.Sinif == "3. Sınıf")
+				.ToList();
+			
 			foreach (var sinifKvp in mufredatDersleri)
 			{
 				var sinif = sinifKvp.Key;
@@ -1191,19 +1350,44 @@ namespace Obs.Controllers
 						continue;
 					
 					var kredi = krediHaritasi[sinif][dersAdi];
-					var isSecmeli = dersAdi.Contains("Seçmeli", StringComparison.OrdinalIgnoreCase) || 
-					                 dersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase);
+					// ÖNEMLİ: "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" zorunlu derslerdir, seçmeli değil!
+					var isSecmeli = (dersAdi.Contains("Seçmeli", StringComparison.OrdinalIgnoreCase) || 
+					                  dersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase)) &&
+					                 !dersAdi.Contains("Seçmeli Tasarım", StringComparison.OrdinalIgnoreCase);
 					
 					// Veritabanında bu ders var mı kontrol et (Donem kontrolü yapmadan, sadece ders adı ve sınıf)
+					// ÖNEMLİ: Ders adlarını trim et ve case-insensitive karşılaştır (veritabanında boşluk olabilir)
+					var dersAdiTrimmed = dersAdi?.Trim() ?? "";
 					var dbDers = tumDerslerDb.FirstOrDefault(d => 
 						d.Sinif == sinif && 
-						d.DersAdi.Equals(dersAdi, StringComparison.OrdinalIgnoreCase));
+						(d.DersAdi?.Trim() ?? "").Equals(dersAdiTrimmed, StringComparison.OrdinalIgnoreCase));
+					
+					// Eğer bulunamadıysa, benzer isimli dersleri de kontrol et (özel durumlar için)
+					if (dbDers == null && sinif == "3. Sınıf" && aktifDonem == 2)
+					{
+						// "Kontrol Sistemleri" ve "Algoritmaların Tasarımı ve Analizi" için özel kontrol
+						if (dersAdiTrimmed.Contains("Kontrol Sistemleri", StringComparison.OrdinalIgnoreCase))
+						{
+							dbDers = veritabani3SinifDersleri.FirstOrDefault(d => 
+								(d.DersAdi?.Trim() ?? "").Contains("Kontrol", StringComparison.OrdinalIgnoreCase) &&
+								(d.DersAdi?.Trim() ?? "").Contains("Sistem", StringComparison.OrdinalIgnoreCase));
+						}
+						else if (dersAdiTrimmed.Contains("Algoritmaların Tasarımı", StringComparison.OrdinalIgnoreCase))
+						{
+							dbDers = veritabani3SinifDersleri.FirstOrDefault(d => 
+								(d.DersAdi?.Trim() ?? "").Contains("Algoritma", StringComparison.OrdinalIgnoreCase) &&
+								((d.DersAdi?.Trim() ?? "").Contains("Tasarım", StringComparison.OrdinalIgnoreCase) ||
+								 (d.DersAdi?.Trim() ?? "").Contains("Analiz", StringComparison.OrdinalIgnoreCase)));
+						}
+					}
 					
 					if (dbDers != null)
 					{
 						// Veritabanında varsa onu kullan, müfredattaki bilgileri güncelle
+						// ÖNEMLİ: "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" zorunlu derslerdir, seçmeli değil!
+						// Veritabanındaki IsSecmeli değerine güvenme, müfredattaki değeri kullan
 						dbDers.Kredi = kredi;
-						dbDers.IsSecmeli = isSecmeli;
+						dbDers.IsSecmeli = isSecmeli; // Müfredattan belirlenen değeri kullan
 						dbDers.Donem = aktifDonem; // Müfredattaki dönem bilgisini kullan
 						mufredatDersleriList.Add(dbDers);
 					}
@@ -1224,11 +1408,182 @@ namespace Obs.Controllers
 				}
 			}
 			
-			// Duplicate'leri kaldır (aynı ders adı + sınıf)
+			// Duplicate'leri kaldır (aynı ders adı + sınıf + dönem)
+			// ÖNEMLİ: Donem kontrolü de yapılmalı (aynı ders adı farklı dönemlerde olabilir)
 			mufredatDersleriList = mufredatDersleriList
-				.GroupBy(d => new { d.DersAdi, d.Sinif })
+				.GroupBy(d => new { d.DersAdi, d.Sinif, d.Donem })
 				.Select(g => g.First())
 				.OrderBy(d => d.Sinif)
+				.ThenBy(d => d.Donem)
+				.ThenBy(d => d.DersAdi)
+				.ToList();
+
+			// ÖNEMLİ: Veritabanındaki seçmeli dersleri grup bazında ekle
+			// Seçmeli dersler veritabanında gerçek isimleriyle kayıtlı (ör: "Makine Öğrenmesi", "Mobil Uygulama Geliştirme")
+			// Ancak sınav tarihi yönetiminde grup adlarıyla gösterilmeli (ör: "Seçmeli Ders III", "Seçmeli Ders IV")
+			var veritabaniSecmeliDersler = await _context.DersProgramlari
+				.Where(d => d.IsSecmeli == true && 
+				           d.Donem == aktifDonem &&
+				           (d.Sinif == "3. Sınıf" || d.Sinif == "4. Sınıf"))
+				.ToListAsync();
+
+			// Seçmeli dersleri SecmeliGrupId'ye göre grupla
+			var secmeliDersGruplari = veritabaniSecmeliDersler
+				.Where(d => d.SecmeliGrupId.HasValue)
+				.GroupBy(d => new { d.Sinif, d.SecmeliGrupId, d.Bolum })
+				.ToList();
+
+			// Her grup için grup adını belirle ve ekle
+			foreach (var grup in secmeliDersGruplari)
+			{
+				var sinif = grup.Key.Sinif;
+				var grupId = grup.Key.SecmeliGrupId.Value;
+				var bolum = grup.Key.Bolum ?? "Bilgisayar Mühendisliği";
+				var sinifNumarasi = ParseSinif(sinif);
+
+				// Grup adını belirle (müfredattaki genel isimler)
+				string grupAdi = "";
+				if (sinif == "3. Sınıf" && aktifDonem == 1)
+				{
+					// 3. Sınıf Güz: Seçmeli Ders I, II, Üniversite Seçmeli Ders I
+					if (grupId == 1) grupAdi = "Seçmeli Ders I";
+					else if (grupId == 2) grupAdi = "Seçmeli Ders II";
+					else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders I";
+				}
+				else if (sinif == "3. Sınıf" && aktifDonem == 2)
+				{
+					// 3. Sınıf Bahar: Seçmeli Ders III, IV, Üniversite Seçmeli Ders II
+					if (grupId == 1) grupAdi = "Seçmeli Ders III";
+					else if (grupId == 2) grupAdi = "Seçmeli Ders IV";
+					else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders II";
+				}
+				else if (sinif == "4. Sınıf" && aktifDonem == 1)
+				{
+					// 4. Sınıf Güz: Seçmeli Ders V, VI, Üniversite Seçmeli Ders III
+					if (grupId == 1) grupAdi = "Seçmeli Ders V";
+					else if (grupId == 2) grupAdi = "Seçmeli Ders VI";
+					else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders III";
+				}
+				else if (sinif == "4. Sınıf" && aktifDonem == 2)
+				{
+					// 4. Sınıf Bahar: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV
+					if (grupId == 1) grupAdi = "Seçmeli Ders VII";
+					else if (grupId == 2) grupAdi = "Fakülte Teknik Seçmeli Ders";
+					else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders IV";
+				}
+
+				// Eğer grup adı belirlenemediyse, atla
+				if (string.IsNullOrEmpty(grupAdi))
+					continue;
+
+				// Bu grup adı zaten müfredat listesinde var mı kontrol et
+				var zatenVarMi = mufredatDersleriList.Any(d => 
+					d.Sinif == sinif && 
+					(d.DersAdi?.Trim() ?? "").Equals(grupAdi.Trim(), StringComparison.OrdinalIgnoreCase));
+
+				if (!zatenVarMi)
+				{
+					// Grubun ilk dersini al (ID için)
+					var grupDersleri = grup.ToList();
+					var ilkDers = grupDersleri.FirstOrDefault();
+					
+					if (ilkDers != null)
+					{
+						// Kredi bilgisini al (varsa müfredattan, yoksa varsayılan 3)
+						var kredi = 3;
+						if (krediHaritasi.ContainsKey(sinif) && 
+						    krediHaritasi[sinif].ContainsKey(grupAdi))
+						{
+							kredi = krediHaritasi[sinif][grupAdi];
+						}
+
+						mufredatDersleriList.Add(new DersProgrami
+						{
+							Id = ilkDers.Id, // Grubun ilk dersinin ID'sini kullan
+							DersAdi = grupAdi, // Grup adını kullan
+							Sinif = sinif,
+							Bolum = bolum,
+							Donem = aktifDonem,
+							Kredi = kredi,
+							IsSecmeli = true
+						});
+					}
+				}
+			}
+
+			// SecmeliGrupId olmayan seçmeli dersleri de ekle (grup dışı seçmeli dersler)
+			// ÖNEMLİ: Yanlış ders adlarını filtrele (Seçmeli Ders X, XI, XII gibi)
+			var yanlisDersAdlari = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+			{
+				"Seçmeli Ders VIII", // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders IX",   // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders X",    // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders XI",   // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders XII"   // 4. Sınıf Güz için yanlış
+			};
+			
+			var gruplanmamisSecmeliDersler = veritabaniSecmeliDersler
+				.Where(d => !d.SecmeliGrupId.HasValue &&
+				           !yanlisDersAdlari.Contains(d.DersAdi ?? ""))
+				.ToList();
+
+			foreach (var secmeliDers in gruplanmamisSecmeliDersler)
+			{
+				// Bu ders zaten müfredat listesinde var mı kontrol et (aynı sınıf ve dönem için)
+				// ÖNEMLİ: Sadece aktif dönemdeki dersleri kontrol et
+				if (secmeliDers.Donem != aktifDonem)
+					continue;
+				
+				// Yanlış ders adlarını filtrele
+				if (yanlisDersAdlari.Contains(secmeliDers.DersAdi ?? ""))
+					continue;
+					
+				var zatenVarMi = mufredatDersleriList.Any(d => 
+					d.Sinif == secmeliDers.Sinif && 
+					d.Donem == aktifDonem &&
+					(d.DersAdi?.Trim() ?? "").Equals(secmeliDers.DersAdi?.Trim() ?? "", StringComparison.OrdinalIgnoreCase));
+
+				if (!zatenVarMi)
+				{
+					// Kredi bilgisini al (varsa müfredattan, yoksa varsayılan 3)
+					var kredi = secmeliDers.Kredi > 0 ? secmeliDers.Kredi : 3;
+					if (krediHaritasi.ContainsKey(secmeliDers.Sinif) && 
+					    krediHaritasi[secmeliDers.Sinif].ContainsKey(secmeliDers.DersAdi))
+					{
+						kredi = krediHaritasi[secmeliDers.Sinif][secmeliDers.DersAdi];
+					}
+
+					mufredatDersleriList.Add(new DersProgrami
+					{
+						Id = secmeliDers.Id,
+						DersAdi = secmeliDers.DersAdi,
+						Sinif = secmeliDers.Sinif,
+						Bolum = secmeliDers.Bolum ?? "Bilgisayar Mühendisliği",
+						Donem = aktifDonem,
+						Kredi = kredi,
+						IsSecmeli = true
+					});
+				}
+			}
+
+			// Tekrar duplicate'leri kaldır (seçmeli dersler eklenince tekrar kontrol)
+			// ÖNEMLİ: Donem kontrolü de yapılmalı (aynı ders adı farklı dönemlerde olabilir)
+			// ÖNEMLİ: Yanlış ders adlarını filtrele (Seçmeli Ders X, XI, XII gibi)
+			var yanlisDersAdlariFiltre = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+			{
+				"Seçmeli Ders VIII", // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders IX",   // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders X",    // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders XI",   // 4. Sınıf Güz için yanlış
+				"Seçmeli Ders XII"   // 4. Sınıf Güz için yanlış
+			};
+			
+			mufredatDersleriList = mufredatDersleriList
+				.Where(d => !yanlisDersAdlariFiltre.Contains(d.DersAdi ?? ""))
+				.GroupBy(d => new { d.DersAdi, d.Sinif, d.Donem })
+				.Select(g => g.First())
+				.OrderBy(d => d.Sinif)
+				.ThenBy(d => d.Donem)
 				.ThenBy(d => d.DersAdi)
 				.ToList();
 
@@ -1238,6 +1593,18 @@ namespace Obs.Controllers
 			
 			// Tüm ders programı ID'lerini önceden hazırla (ders adına göre)
 			var dersAdiToIdsMap = new Dictionary<string, List<int>>();
+			
+			// Seçmeli ders grupları için grup ID'den ders ID'lere mapping
+			var secmeliGrupIdToIdsMap = new Dictionary<int, List<int>>();
+			foreach (var grup in secmeliDersGruplari)
+			{
+				var grupId = grup.Key.SecmeliGrupId.Value;
+				if (!secmeliGrupIdToIdsMap.ContainsKey(grupId))
+				{
+					secmeliGrupIdToIdsMap[grupId] = grup.Select(d => d.Id).ToList();
+				}
+			}
+			
 			foreach (var ders in mufredatDersleriList)
 			{
 				var key = $"{ders.DersAdi}_{ders.Sinif}_{ders.Bolum}";
@@ -1247,19 +1614,137 @@ namespace Obs.Controllers
 					if (ders.Id > 0)
 					{
 						ids.Add(ders.Id);
+						
+						// Eğer bu bir seçmeli ders grubu adıysa (ör: "Seçmeli Ders III"), grup içindeki tüm derslerin ID'lerini de ekle
+						if (ders.IsSecmeli && ders.Id > 0)
+						{
+							// Bu ID'ye sahip dersin SecmeliGrupId'sini bul
+							var dbDers = tumDerslerDb.FirstOrDefault(d => d.Id == ders.Id);
+							if (dbDers != null && dbDers.SecmeliGrupId.HasValue)
+							{
+								var grupId = dbDers.SecmeliGrupId.Value;
+								if (secmeliGrupIdToIdsMap.ContainsKey(grupId))
+								{
+									// Grubun tüm derslerinin ID'lerini ekle
+									ids.AddRange(secmeliGrupIdToIdsMap[grupId]);
+									ids = ids.Distinct().ToList();
+								}
+							}
+						}
 					}
 					else
 					{
 						// Veritabanında bu ders adına sahip tüm dersleri bul
+						// ÖNEMLİ: Ders adlarını trim et ve case-insensitive karşılaştır
+						var dersAdiTrimmed = ders.DersAdi?.Trim() ?? "";
+						
+						// Seçmeli ders grubu adıysa (ör: "Seçmeli Ders III"), grup içindeki tüm dersleri bul
+						if (ders.IsSecmeli && (dersAdiTrimmed.Contains("Seçmeli Ders", StringComparison.OrdinalIgnoreCase) || 
+						                        dersAdiTrimmed.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase)))
+						{
+							// Grup adından grup ID'sini belirle
+							int? grupId = null;
+							if (ders.Sinif == "3. Sınıf" && aktifDonem == 1)
+							{
+								if (dersAdiTrimmed.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase) && !dersAdiTrimmed.Contains("II"))
+									grupId = 1;
+								else if (dersAdiTrimmed.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+									grupId = 2;
+								else if (dersAdiTrimmed.Contains("Üniversite Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+									grupId = 3;
+							}
+							else if (ders.Sinif == "3. Sınıf" && aktifDonem == 2)
+							{
+								if (dersAdiTrimmed.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase) && !dersAdiTrimmed.Contains("IV"))
+									grupId = 1;
+								else if (dersAdiTrimmed.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+									grupId = 2;
+								else if (dersAdiTrimmed.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+									grupId = 3;
+							}
+							else if (ders.Sinif == "4. Sınıf" && aktifDonem == 1)
+							{
+								if (dersAdiTrimmed.Contains("Seçmeli Ders V", StringComparison.OrdinalIgnoreCase) && !dersAdiTrimmed.Contains("VI"))
+									grupId = 1;
+								else if (dersAdiTrimmed.Contains("Seçmeli Ders VI", StringComparison.OrdinalIgnoreCase))
+									grupId = 2;
+								else if (dersAdiTrimmed.Contains("Üniversite Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+									grupId = 3;
+							}
+							else if (ders.Sinif == "4. Sınıf" && aktifDonem == 2)
+							{
+								// 4. Sınıf Bahar: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV
+								if (dersAdiTrimmed.Contains("Seçmeli Ders VII", StringComparison.OrdinalIgnoreCase) && !dersAdiTrimmed.Contains("VIII") && !dersAdiTrimmed.Contains("IX"))
+									grupId = 1;
+								else if (dersAdiTrimmed.Contains("Fakülte Teknik Seçmeli Ders", StringComparison.OrdinalIgnoreCase))
+									grupId = 2;
+								else if (dersAdiTrimmed.Contains("Üniversite Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+									grupId = 3;
+								// Eski sistem için geriye dönük uyumluluk
+								else if (dersAdiTrimmed.Contains("Seçmeli Ders VIII", StringComparison.OrdinalIgnoreCase) && !dersAdiTrimmed.Contains("IX"))
+									grupId = 2;
+								else if (dersAdiTrimmed.Contains("Seçmeli Ders IX", StringComparison.OrdinalIgnoreCase))
+									grupId = 3;
+							}
+							
+							// Grup ID bulunduysa, grup içindeki tüm derslerin ID'lerini ekle
+							if (grupId.HasValue && secmeliGrupIdToIdsMap.ContainsKey(grupId.Value))
+							{
+								ids.AddRange(secmeliGrupIdToIdsMap[grupId.Value]);
+							}
+							else
+							{
+								// Grup ID bulunamadıysa, ders adına göre bul
+								var dbDersler = tumDerslerDb
+									.Where(dp => (dp.DersAdi?.Trim() ?? "").Equals(dersAdiTrimmed, StringComparison.OrdinalIgnoreCase) && 
+									            dp.Sinif == ders.Sinif && 
+									            dp.Bolum == ders.Bolum)
+									.Select(dp => dp.Id)
+									.ToList();
+								ids.AddRange(dbDersler);
+							}
+						}
+						else
+						{
+							// Normal dersler için
 						var dbDersler = tumDerslerDb
-							.Where(dp => dp.DersAdi == ders.DersAdi && 
+							.Where(dp => (dp.DersAdi?.Trim() ?? "").Equals(dersAdiTrimmed, StringComparison.OrdinalIgnoreCase) && 
 							            dp.Sinif == ders.Sinif && 
 							            dp.Bolum == ders.Bolum)
 							.Select(dp => dp.Id)
 							.ToList();
+						
+						// Eğer bulunamadıysa, benzer isimli dersleri de kontrol et (özel durumlar için)
+						if (!dbDersler.Any() && ders.Sinif == "3. Sınıf" && aktifDonem == 2)
+						{
+							// "Kontrol Sistemleri" ve "Algoritmaların Tasarımı ve Analizi" için özel kontrol
+							if (dersAdiTrimmed.Contains("Kontrol Sistemleri", StringComparison.OrdinalIgnoreCase))
+							{
+								var benzerDersler = tumDerslerDb
+									.Where(dp => dp.Sinif == "3. Sınıf" &&
+									            (dp.DersAdi?.Trim() ?? "").Contains("Kontrol", StringComparison.OrdinalIgnoreCase) &&
+									            (dp.DersAdi?.Trim() ?? "").Contains("Sistem", StringComparison.OrdinalIgnoreCase))
+									.Select(dp => dp.Id)
+									.ToList();
+								dbDersler.AddRange(benzerDersler);
+							}
+							else if (dersAdiTrimmed.Contains("Algoritmaların Tasarımı", StringComparison.OrdinalIgnoreCase))
+							{
+								var benzerDersler = tumDerslerDb
+									.Where(dp => dp.Sinif == "3. Sınıf" &&
+									            (dp.DersAdi?.Trim() ?? "").Contains("Algoritma", StringComparison.OrdinalIgnoreCase) &&
+									            ((dp.DersAdi?.Trim() ?? "").Contains("Tasarım", StringComparison.OrdinalIgnoreCase) ||
+									             (dp.DersAdi?.Trim() ?? "").Contains("Analiz", StringComparison.OrdinalIgnoreCase)))
+									.Select(dp => dp.Id)
+									.ToList();
+								dbDersler.AddRange(benzerDersler);
+							}
+						}
+						
 						ids.AddRange(dbDersler);
 					}
-					dersAdiToIdsMap[key] = ids;
+					}
+					dersAdiToIdsMap[key] = ids.Distinct().ToList();
 				}
 			}
 			
@@ -1274,18 +1759,42 @@ namespace Obs.Controllers
 					dersProgramiIds.Contains(s.DersProgramiId) && s.SinavTipi == "Vize");
 				var finalTarihi = tumSinavTarihleri.FirstOrDefault(s => 
 					dersProgramiIds.Contains(s.DersProgramiId) && s.SinavTipi == "Final");
+				var butTarihi = tumSinavTarihleri.FirstOrDefault(s => 
+					dersProgramiIds.Contains(s.DersProgramiId) && s.SinavTipi == "Büt");
+				
+				// Ders programı ID'sini belirle (eğer birden fazla varsa ilkini kullan, yoksa 0)
+				var dersProgramiId = dersProgramiIds.Any() ? dersProgramiIds.First() : 0;
+				
+				// Görüntüleme için ders adını dönüştür (3. sınıf Bahar seçmeli dersleri için)
+				// Roma rakamları kullanılacak, dönüştürme gerekmiyor
+				var goruntulemeDersAdi = ders.DersAdi;
+				
+				// Ders adını görüntüleme için güncelle
+				var goruntulemeDers = new DersProgrami
+				{
+					Id = ders.Id,
+					DersAdi = goruntulemeDersAdi,
+					Sinif = ders.Sinif,
+					Bolum = ders.Bolum,
+					Donem = ders.Donem,
+					Kredi = ders.Kredi,
+					IsSecmeli = ders.IsSecmeli
+				};
 				
 				return new
 				{
-					Ders = ders,
+					Ders = goruntulemeDers,
+					DersProgramiIds = dersProgramiIds, // Tüm ID'leri de gönder
 					VizeTarihi = vizeTarihi,
-					FinalTarihi = finalTarihi
+					FinalTarihi = finalTarihi,
+					ButTarihi = butTarihi
 				};
 			}).ToList();
 
 			ViewBag.DersSinavTarihleri = dersSinavTarihleri;
 			ViewBag.AktifYil = aktifYil;
 			ViewBag.AktifDonem = aktifDonem == 1 ? "Güz" : "Bahar";
+			
 			return View();
 		}
 
@@ -1293,9 +1802,9 @@ namespace Obs.Controllers
 		[ValidateAntiForgeryToken]
 		public async Task<IActionResult> SinavTarihiEkle(int dersProgramiId, string sinavTipi, DateTime tarih, string? saat, string? salon, string? aciklama)
 		{
-			if (sinavTipi != "Vize" && sinavTipi != "Final")
+		if (sinavTipi != "Vize" && sinavTipi != "Final" && sinavTipi != "Büt")
 			{
-				TempData["Error"] = "Sınav tipi 'Vize' veya 'Final' olmalıdır.";
+			TempData["Error"] = "Sınav tipi 'Vize', 'Final' veya 'Büt' olmalıdır.";
 				return RedirectToAction("SinavTarihleri");
 			}
 
@@ -1316,43 +1825,219 @@ namespace Obs.Controllers
 				return RedirectToAction("SinavTarihleri");
 			}
 
-			// Aynı ders ve sınav tipi için mevcut tarihi kontrol et
-			var mevcutSinav = await _context.SinavTarihleri
-				.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == sinavTipi);
-
-			if (mevcutSinav != null)
+			// Seçmeli ders grubu kontrolü: Eğer bu ders seçmeli bir ders grubu ise,
+			// aynı grubun altındaki TÜM dersler için de aynı sınav tarihini ekle/güncelle
+			List<int> hedefDersProgramiIds = new List<int> { dersProgramiId };
+			
+			if (dersProgrami.IsSecmeli)
 			{
-				// Mevcut tarihi güncelle
-				mevcutSinav.Tarih = tarih;
-				mevcutSinav.Saat = saat;
-				mevcutSinav.Salon = salon;
-				mevcutSinav.Aciklama = aciklama;
-				TempData["Success"] = $"{dersProgrami.DersAdi} dersinin {sinavTipi} tarihi güncellendi.";
-			}
-			else
-			{
-				// Yeni tarih ekle
-				var yeniSinavTarihi = new SinavTarihi
+				int? secmeliGrupId = dersProgrami.SecmeliGrupId;
+				
+				// Eğer SecmeliGrupId yoksa, ders adına göre belirle (Seçmeli Ders IV gibi grup adları için)
+				if (!secmeliGrupId.HasValue)
 				{
-					DersProgramiId = dersProgramiId,
-					SinavTipi = sinavTipi,
-					Tarih = tarih,
-					Saat = saat,
-					Salon = salon,
-					Aciklama = aciklama,
-					OlusturmaTarihi = DateTime.UtcNow
-				};
+					if (dersProgrami.Sinif == "3. Sınıf" && dersProgrami.Donem == 2)
+					{
+						if (dersProgrami.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+							secmeliGrupId = 1;
+						else if (dersProgrami.DersAdi.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+							secmeliGrupId = 2;
+						else if (dersProgrami.DersAdi.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+							secmeliGrupId = 3;
+					}
+					else if (dersProgrami.Sinif == "3. Sınıf" && dersProgrami.Donem == 1)
+					{
+						if (dersProgrami.DersAdi.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+							secmeliGrupId = 1;
+						else if (dersProgrami.DersAdi.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+							secmeliGrupId = 2;
+						else if (dersProgrami.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+							secmeliGrupId = 3;
+					}
+					else if (dersProgrami.Sinif == "4. Sınıf")
+					{
+						// 4. sınıf için Roma rakamından grup ID'sini belirle
+						var romaRakamiMatch = System.Text.RegularExpressions.Regex.Match(
+							dersProgrami.DersAdi, 
+							@"(XII|XI|X|IX|VIII|VII|VI|IV|III|II|I)");
+						
+						if (romaRakamiMatch.Success)
+						{
+							var romaRakami = romaRakamiMatch.Value;
+							var numara = GetRomaRakamindanNumara(romaRakami);
+							
+							if (numara >= 7 && numara <= 9)
+								secmeliGrupId = numara - 6; // 7->1, 8->2, 9->3
+							else if (numara >= 10 && numara <= 12)
+								secmeliGrupId = numara - 9; // 10->1, 11->2, 12->3
+						}
+					}
+				}
+				
+				if (secmeliGrupId.HasValue)
+				{
+					// Aynı SecmeliGrupId, Sinif ve Bolum'e sahip tüm dersleri bul
+					var grupDersleri = await _context.DersProgramlari
+						.Where(d => d.IsSecmeli &&
+						           d.SecmeliGrupId == secmeliGrupId.Value &&
+						           d.Sinif == dersProgrami.Sinif &&
+						           d.Bolum == dersProgrami.Bolum)
+						.Select(d => d.Id)
+						.ToListAsync();
+					
+					// Eğer grup ID'ye göre ders bulunamadıysa, ders adına göre de kontrol et
+					// (Bazı derslerin SecmeliGrupId'si yanlış olabilir)
+					if (!grupDersleri.Any() || grupDersleri.Count == 1)
+					{
+						// Ders adına göre grup ID'sini tekrar belirle ve tüm dersleri bul
+						var tumGrupDersleri = await _context.DersProgramlari
+							.Where(d => d.IsSecmeli &&
+							           d.Sinif == dersProgrami.Sinif &&
+							           d.Bolum == dersProgrami.Bolum)
+							.ToListAsync();
+						
+						// Her ders için grup ID'sini belirle ve aynı grup ID'ye sahip olanları bul
+						var ayniGrupDersleri = new List<int>();
+						foreach (var ders in tumGrupDersleri)
+						{
+							int? dersGrupId = ders.SecmeliGrupId;
+							
+							// Eğer SecmeliGrupId yoksa, ders adına göre belirle
+							if (!dersGrupId.HasValue)
+							{
+								if (ders.Sinif == "3. Sınıf" && ders.Donem == 2)
+								{
+									if (ders.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+										dersGrupId = 1;
+									else if (ders.DersAdi.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+										dersGrupId = 2;
+									else if (ders.DersAdi.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+										dersGrupId = 3;
+								}
+								else if (ders.Sinif == "3. Sınıf" && ders.Donem == 1)
+								{
+									if (ders.DersAdi.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+										dersGrupId = 1;
+									else if (ders.DersAdi.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+										dersGrupId = 2;
+									else if (ders.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+										dersGrupId = 3;
+								}
+								else if (ders.Sinif == "4. Sınıf")
+								{
+									var romaRakamiMatch = System.Text.RegularExpressions.Regex.Match(
+										ders.DersAdi, 
+										@"(XII|XI|X|IX|VIII|VII|VI|IV|III|II|I)");
+									
+									if (romaRakamiMatch.Success)
+									{
+										var romaRakami = romaRakamiMatch.Value;
+										var numara = GetRomaRakamindanNumara(romaRakami);
+										
+										if (numara >= 7 && numara <= 9)
+											dersGrupId = numara - 6;
+										else if (numara >= 10 && numara <= 12)
+											dersGrupId = numara - 9;
+									}
+								}
+							}
+							
+							if (dersGrupId == secmeliGrupId)
+							{
+								ayniGrupDersleri.Add(ders.Id);
+							}
+						}
+						
+						if (ayniGrupDersleri.Any())
+						{
+							hedefDersProgramiIds = ayniGrupDersleri;
+						}
+						else if (grupDersleri.Any())
+						{
+							hedefDersProgramiIds = grupDersleri;
+						}
+					}
+					else
+					{
+						hedefDersProgramiIds = grupDersleri;
+					}
+				}
+			}
 
-				_context.SinavTarihleri.Add(yeniSinavTarihi);
-				TempData["Success"] = $"{dersProgrami.DersAdi} dersinin {sinavTipi} tarihi eklendi.";
+			int guncellenenSayisi = 0;
+			int eklenenSayisi = 0;
+			var guncellenenDersler = new List<string>();
+
+			// Her hedef ders programı ID'si için sınav tarihini ekle/güncelle
+			foreach (var hedefId in hedefDersProgramiIds)
+			{
+				var mevcutSinav = await _context.SinavTarihleri
+					.FirstOrDefaultAsync(s => s.DersProgramiId == hedefId && s.SinavTipi == sinavTipi);
+
+				if (mevcutSinav != null)
+				{
+					// Mevcut tarihi güncelle
+					mevcutSinav.Tarih = tarih;
+					mevcutSinav.Saat = saat;
+					mevcutSinav.Salon = salon;
+					mevcutSinav.Aciklama = aciklama;
+					guncellenenSayisi++;
+					
+					// Güncellenen ders adını al
+					var guncellenenDers = await _context.DersProgramlari.FindAsync(hedefId);
+					if (guncellenenDers != null)
+					{
+						guncellenenDersler.Add(guncellenenDers.DersAdi);
+					}
+				}
+				else
+				{
+					// Yeni tarih ekle
+					var yeniSinavTarihi = new SinavTarihi
+					{
+						DersProgramiId = hedefId,
+						SinavTipi = sinavTipi,
+						Tarih = tarih,
+						Saat = saat,
+						Salon = salon,
+						Aciklama = aciklama,
+						OlusturmaTarihi = DateTime.UtcNow
+					};
+
+					_context.SinavTarihleri.Add(yeniSinavTarihi);
+					eklenenSayisi++;
+					
+					// Eklenen ders adını al
+					var eklenenDers = await _context.DersProgramlari.FindAsync(hedefId);
+					if (eklenenDers != null)
+					{
+						guncellenenDersler.Add(eklenenDers.DersAdi);
+					}
+				}
 			}
 
 			await _context.SaveChangesAsync();
+			
+			// Başarı mesajı oluştur
+			if (hedefDersProgramiIds.Count > 1)
+			{
+				TempData["Success"] = $"{dersProgrami.DersAdi} grubundaki {hedefDersProgramiIds.Count} ders için {sinavTipi} tarihi " +
+					$"{(guncellenenSayisi > 0 ? "güncellendi" : "")}" +
+					$"{(guncellenenSayisi > 0 && eklenenSayisi > 0 ? " ve " : "")}" +
+					$"{(eklenenSayisi > 0 ? "eklendi" : "")}. " +
+					$"Etkilenen dersler: {string.Join(", ", guncellenenDersler.Distinct().Take(5))}" +
+					$"{(guncellenenDersler.Distinct().Count() > 5 ? $" ve {guncellenenDersler.Distinct().Count() - 5} ders daha" : "")}";
+			}
+			else
+			{
+				TempData["Success"] = $"{dersProgrami.DersAdi} dersinin {sinavTipi} tarihi " +
+					$"{(guncellenenSayisi > 0 ? "güncellendi" : "eklendi")}.";
+			}
+			
 			return RedirectToAction("SinavTarihleri");
 		}
 
-		[HttpPost]
-		[ValidateAntiForgeryToken]
+		[HttpGet]
 		public async Task<IActionResult> SinavTarihiSil(int id)
 		{
 			var sinavTarihi = await _context.SinavTarihleri.FindAsync(id);
@@ -1367,10 +2052,747 @@ namespace Obs.Controllers
 				TempData["Error"] = "Sınav tarihi bulunamadı.";
 			}
 
-			return RedirectToAction("SinavTarihleri");
+		return RedirectToAction("SinavTarihleri");
+	}
+
+	[HttpPost]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> SecmeliDersSinavTarihleriniDuzenle()
+	{
+		try
+		{
+			int duzenlenenSayisi = 0;
+			
+			// ÖNEMLİ: "Seçmeli Ders IV" gibi grup adlarına sahip dersler için özel mantık
+			// Bu derslerin kendisi bir grup ders değil, sadece bir ders
+			// Ama bu derslerin adına göre grup ID'sini bulup, aynı grup altındaki tüm dersler için tarih eklemeliyiz
+			
+			// Önce "Seçmeli Ders IV" gibi grup adlarına sahip dersler için sınav tarihi olan dersleri bul
+			// ÖNEMLİ: Contains metodunu SQL'e çeviremediği için önce tüm seçmeli dersleri çekip memory'de filtreleme yapıyoruz
+			var tumSecmeliDersler = await _context.DersProgramlari
+				.Where(d => d.IsSecmeli)
+				.ToListAsync();
+			
+			var grupAdiDersleri = tumSecmeliDersler
+				.Where(d => d.DersAdi.Contains("Seçmeli Ders", StringComparison.OrdinalIgnoreCase) ||
+				           d.DersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase))
+				.ToList();
+			
+			// Bu dersler için sınav tarihlerini kontrol et
+			foreach (var grupAdiDers in grupAdiDersleri)
+			{
+				var buDersSinavTarihleri = await _context.SinavTarihleri
+					.Where(s => s.DersProgramiId == grupAdiDers.Id)
+					.ToListAsync();
+				
+				if (buDersSinavTarihleri.Any())
+				{
+					// Bu dersin grup ID'sini belirle
+					int? secmeliGrupId = grupAdiDers.SecmeliGrupId;
+					
+					// Eğer grup ID yoksa, ders adına göre belirle
+					if (!secmeliGrupId.HasValue)
+					{
+						if (grupAdiDers.Sinif == "3. Sınıf" && grupAdiDers.Donem == 2)
+						{
+							if (grupAdiDers.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+								secmeliGrupId = 1;
+							else if (grupAdiDers.DersAdi.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+								secmeliGrupId = 2;
+							else if (grupAdiDers.DersAdi.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+								secmeliGrupId = 3;
+						}
+						else if (grupAdiDers.Sinif == "3. Sınıf" && grupAdiDers.Donem == 1)
+						{
+							if (grupAdiDers.DersAdi.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+								secmeliGrupId = 1;
+							else if (grupAdiDers.DersAdi.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+								secmeliGrupId = 2;
+							else if (grupAdiDers.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+								secmeliGrupId = 3;
+						}
+						else if (grupAdiDers.Sinif == "4. Sınıf")
+						{
+							var romaRakamiMatch = System.Text.RegularExpressions.Regex.Match(
+								grupAdiDers.DersAdi, 
+								@"(XII|XI|X|IX|VIII|VII|VI|IV|III|II|I)");
+							
+							if (romaRakamiMatch.Success)
+							{
+								var romaRakami = romaRakamiMatch.Value;
+								var numara = GetRomaRakamindanNumara(romaRakami);
+								
+								if (numara >= 7 && numara <= 9)
+									secmeliGrupId = numara - 6;
+								else if (numara >= 10 && numara <= 12)
+									secmeliGrupId = numara - 9;
+							}
+						}
+					}
+					
+					if (secmeliGrupId.HasValue)
+					{
+						// Aynı grup ID, sınıf ve bölüm'e sahip tüm dersleri bul
+						// ÖNEMLİ: SecmeliGrupId'ye göre bul, ama eğer bulunamazsa ders adına göre de kontrol et
+						var grupDersleri = await _context.DersProgramlari
+							.Where(d => d.IsSecmeli && 
+							           d.SecmeliGrupId == secmeliGrupId.Value &&
+							           d.Sinif == grupAdiDers.Sinif &&
+							           d.Bolum == grupAdiDers.Bolum)
+							.ToListAsync();
+						
+						// Eğer SecmeliGrupId'ye göre ders bulunamadıysa, ders adına göre de kontrol et
+						if (!grupDersleri.Any() || grupDersleri.Count == 1)
+						{
+							var tumSecmeliDerslerSinifBolum = await _context.DersProgramlari
+								.Where(d => d.IsSecmeli &&
+								           d.Sinif == grupAdiDers.Sinif &&
+								           d.Bolum == grupAdiDers.Bolum)
+								.ToListAsync();
+							
+							var ayniGrupDersleri = new List<DersProgrami>();
+							foreach (var ders in tumSecmeliDerslerSinifBolum)
+							{
+								int? dersGrupId = ders.SecmeliGrupId;
+								
+								// Eğer SecmeliGrupId yoksa, ders adına göre belirle
+								if (!dersGrupId.HasValue)
+								{
+									if (ders.Sinif == "3. Sınıf" && ders.Donem == 2)
+									{
+										if (ders.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+											dersGrupId = 1;
+										else if (ders.DersAdi.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+											dersGrupId = 2;
+										else if (ders.DersAdi.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+											dersGrupId = 3;
+									}
+									else if (ders.Sinif == "3. Sınıf" && ders.Donem == 1)
+									{
+										if (ders.DersAdi.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+											dersGrupId = 1;
+										else if (ders.DersAdi.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+											dersGrupId = 2;
+										else if (ders.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+											dersGrupId = 3;
+									}
+									else if (ders.Sinif == "4. Sınıf")
+									{
+										var romaRakamiMatch = System.Text.RegularExpressions.Regex.Match(
+											ders.DersAdi, 
+											@"(XII|XI|X|IX|VIII|VII|VI|IV|III|II|I)");
+										
+										if (romaRakamiMatch.Success)
+										{
+											var romaRakami = romaRakamiMatch.Value;
+											var numara = GetRomaRakamindanNumara(romaRakami);
+											
+											if (numara >= 7 && numara <= 9)
+												dersGrupId = numara - 6;
+											else if (numara >= 10 && numara <= 12)
+												dersGrupId = numara - 9;
+										}
+									}
+								}
+								
+								if (dersGrupId == secmeliGrupId)
+								{
+									ayniGrupDersleri.Add(ders);
+								}
+							}
+							
+							if (ayniGrupDersleri.Any())
+							{
+								grupDersleri = ayniGrupDersleri;
+							}
+						}
+						
+						// Her sınav tipi için, grup altındaki tüm derslere tarih ekle
+						foreach (var sinav in buDersSinavTarihleri)
+						{
+							foreach (var ders in grupDersleri)
+							{
+								// Kendi dersini atla (zaten tarihi var)
+								if (ders.Id == grupAdiDers.Id)
+									continue;
+								
+								var mevcutTarih = await _context.SinavTarihleri
+									.FirstOrDefaultAsync(s => s.DersProgramiId == ders.Id && s.SinavTipi == sinav.SinavTipi);
+								
+								if (mevcutTarih == null)
+								{
+									var yeniSinavTarihi = new SinavTarihi
+									{
+										DersProgramiId = ders.Id,
+										SinavTipi = sinav.SinavTipi,
+										Tarih = sinav.Tarih,
+										Saat = sinav.Saat,
+										Salon = sinav.Salon,
+										Aciklama = sinav.Aciklama,
+										OlusturmaTarihi = DateTime.UtcNow
+									};
+									
+									_context.SinavTarihleri.Add(yeniSinavTarihi);
+									duzenlenenSayisi++;
+								}
+							}
+						}
+					}
+				}
+			}
+			
+			// Ayrıca normal grup ID kontrolü de yap (grup adı dersleri olmayan durumlar için)
+			var secmeliGrupIdleri = await _context.DersProgramlari
+				.Where(d => d.IsSecmeli && d.SecmeliGrupId.HasValue)
+				.Select(d => d.SecmeliGrupId.Value)
+				.Distinct()
+				.ToListAsync();
+			
+			foreach (var grupId in secmeliGrupIdleri)
+			{
+				var grupDersleri = await _context.DersProgramlari
+					.Where(d => d.IsSecmeli && d.SecmeliGrupId == grupId)
+					.ToListAsync();
+				
+				var grupDersIds = grupDersleri.Select(d => d.Id).ToList();
+				var mevcutSinavTarihleri = await _context.SinavTarihleri
+					.Where(s => grupDersIds.Contains(s.DersProgramiId))
+					.ToListAsync();
+				
+				var sinavTipleri = mevcutSinavTarihleri.Select(s => s.SinavTipi).Distinct().ToList();
+				
+				foreach (var sinavTipi in sinavTipleri)
+				{
+					var tarihOlanDersler = mevcutSinavTarihleri
+						.Where(s => s.SinavTipi == sinavTipi)
+						.ToList();
+					
+					if (tarihOlanDersler.Any())
+					{
+						var ornekSinav = tarihOlanDersler.First();
+						
+						foreach (var ders in grupDersleri)
+						{
+							var mevcutTarih = await _context.SinavTarihleri
+								.FirstOrDefaultAsync(s => s.DersProgramiId == ders.Id && s.SinavTipi == sinavTipi);
+							
+							if (mevcutTarih == null)
+							{
+								var yeniSinavTarihi = new SinavTarihi
+								{
+									DersProgramiId = ders.Id,
+									SinavTipi = sinavTipi,
+									Tarih = ornekSinav.Tarih,
+									Saat = ornekSinav.Saat,
+									Salon = ornekSinav.Salon,
+									Aciklama = ornekSinav.Aciklama,
+									OlusturmaTarihi = DateTime.UtcNow
+								};
+								
+								_context.SinavTarihleri.Add(yeniSinavTarihi);
+								duzenlenenSayisi++;
+							}
+						}
+					}
+				}
+			}
+			
+			await _context.SaveChangesAsync();
+			
+			TempData["Success"] = $"Seçmeli ders grupları için {duzenlenenSayisi} sınav tarihi eklendi/güncellendi.";
+		}
+		catch (Exception ex)
+		{
+			TempData["Error"] = $"Seçmeli ders sınav tarihleri düzenlenirken bir hata oluştu: {ex.Message}";
+		}
+		
+		return RedirectToAction("SinavTarihleri");
+	}
+
+	[HttpPost]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> SinavTarihleriTopluKaydet(Dictionary<string, SinavTarihiModel> sinavTarihleri)
+	{
+		try
+		{
+			var (aktifYil, aktifDonem) = await _sistemTarihiService.GetAktifDonemAsync();
+			var kaydedilenSayisi = 0;
+			var guncellenenSayisi = 0;
+			var hataMesajlari = new List<string>();
+
+			foreach (var kvp in sinavTarihleri)
+			{
+				// Key formatı: "dersAdi|sinif|bolum" veya "id"
+				var key = kvp.Key;
+				var model = kvp.Value;
+				
+				List<int> dersProgramiIds = new List<int>();
+				var isSecmeliDers = false;
+				string[]? parts = null; // DEBUG: parts'ı daha geniş scope'ta tanımla
+				var dersAdi = "";
+				var sinif = "";
+				var bolum = "Bilgisayar Mühendisliği";
+				
+				// Eğer key bir sayı ise, direkt ID olarak kullan
+				if (int.TryParse(key, out int tekId))
+				{
+					var dersProgrami = await _context.DersProgramlari.FindAsync(tekId);
+					if (dersProgrami != null)
+					{
+						dersProgramiIds.Add(tekId);
+					}
+				}
+				else
+				{
+					// Key formatı: "dersAdi|sinif|bolum"
+					parts = key.Split('|');
+					
+					if (parts != null && parts.Length >= 2)
+					{
+						dersAdi = parts[0]?.Trim() ?? "";
+						sinif = parts[1]?.Trim() ?? "";
+						bolum = parts.Length > 2 ? (parts[2]?.Trim() ?? "Bilgisayar Mühendisliği") : "Bilgisayar Mühendisliği";
+						
+						// Seçmeli ders kontrolü
+						isSecmeliDers = dersAdi.Contains("Seçmeli Ders", StringComparison.OrdinalIgnoreCase) || 
+						                dersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase);
+					}
+					
+					if (parts != null && parts.Length >= 2)
+					{
+						
+						if (isSecmeliDers)
+						{
+							// Seçmeli dersler için: Seçmeli ders grubundaki TÜM dersleri bul
+							// ÖNEMLİ: Veritabanında seçmeli dersler gerçek ders isimleriyle saklanıyor
+							// (ör: "Makine Öğrenmesi", "Mobil Uygulama Geliştirme")
+							// Bu yüzden grup ID'sini belirleyip o gruptaki tüm dersleri bulmalıyız
+							
+							// Seçmeli ders grubu ID'sini belirle (ders adına göre)
+							int? secmeliGrupId = null;
+							if (sinif == "3. Sınıf" && aktifDonem == 2)
+							{
+								// 3. sınıf Bahar: III, IV, Üniversite Seçmeli Ders II
+								if (dersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 1;
+								}
+								else if (dersAdi.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 2;
+								}
+								else if (dersAdi.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 3;
+								}
+							}
+							else if (sinif == "3. Sınıf" && aktifDonem == 1)
+							{
+								// 3. sınıf Güz: I, II, Üniversite Seçmeli Ders I
+								// ÖNEMLİ: Daha uzun eşleşmeleri önce kontrol et (II, III, Üniversite I)
+								if (dersAdi.Contains("Üniversite Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 3;
+								}
+								else if (dersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 3;
+								}
+								else if (dersAdi.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 2;
+								}
+								else if (dersAdi.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+								{
+									secmeliGrupId = 1;
+								}
+							}
+							else if (sinif == "4. Sınıf")
+							{
+								// 4. sınıf için grup ID'sini ders adından çıkar
+								// ÖNEMLİ: Dönem kontrolü YAPILMALI çünkü Güz ve Bahar farklı grup adlarına sahip
+								// 4. Sınıf Güz: Seçmeli Ders V, VI, Üniversite Seçmeli Ders III -> grup ID: 1, 2, 3
+								// 4. Sınıf Bahar: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV -> grup ID: 1, 2, 3
+								
+								if (aktifDonem == 1) // Güz
+								{
+									if (dersAdi.Contains("Seçmeli Ders V", StringComparison.OrdinalIgnoreCase) && !dersAdi.Contains("VI"))
+										secmeliGrupId = 1;
+									else if (dersAdi.Contains("Seçmeli Ders VI", StringComparison.OrdinalIgnoreCase))
+										secmeliGrupId = 2;
+									else if (dersAdi.Contains("Üniversite Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+										secmeliGrupId = 3;
+								}
+								else if (aktifDonem == 2) // Bahar
+								{
+									if (dersAdi.Contains("Seçmeli Ders VII", StringComparison.OrdinalIgnoreCase) && !dersAdi.Contains("VIII") && !dersAdi.Contains("IX"))
+										secmeliGrupId = 1;
+									else if (dersAdi.Contains("Fakülte Teknik Seçmeli Ders", StringComparison.OrdinalIgnoreCase))
+										secmeliGrupId = 2;
+									else if (dersAdi.Contains("Üniversite Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+										secmeliGrupId = 3;
+								}
+							}
+							
+							// Seçmeli ders grubundaki tüm dersleri bul
+							if (secmeliGrupId.HasValue)
+							{
+								// ÖNEMLİ: Dönem kontrolü YAPILMALI çünkü aynı grup ID farklı dönemlerde farklı derslere ait olabilir
+								var secmeliDerslerTum = await _context.DersProgramlari
+									.Where(d => d.Sinif == sinif && 
+									           d.Bolum == bolum &&
+									           d.IsSecmeli == true &&
+									           d.SecmeliGrupId == secmeliGrupId.Value &&
+									           d.Donem == aktifDonem) // Dönem kontrolü eklendi
+									.ToListAsync();
+								
+								// Eğer SecmeliGrupId'ye göre ders bulunamadıysa, ders adına göre de kontrol et
+								// (Bazı derslerin SecmeliGrupId'si yanlış olabilir veya null olabilir)
+								// ÖNEMLİ: "Seçmeli Ders II" gibi grup adlarına sahip derslerin kendilerini de kontrol et
+								if (!secmeliDerslerTum.Any() || secmeliDerslerTum.Count == 1)
+								{
+									// Önce grup adına sahip dersin kendisini bul (ör: "Seçmeli Ders II")
+									var grupAdiDers = await _context.DersProgramlari
+										.Where(d => d.Sinif == sinif && 
+										           d.Bolum == bolum &&
+										           d.IsSecmeli == true &&
+										           d.Donem == aktifDonem &&
+										           d.DersAdi != null &&
+										           d.DersAdi.Trim().Equals(dersAdi.Trim(), StringComparison.OrdinalIgnoreCase))
+										.FirstOrDefaultAsync();
+									
+									if (grupAdiDers != null)
+									{
+										// Grup adına sahip dersin SecmeliGrupId'sini kontrol et
+										if (grupAdiDers.SecmeliGrupId.HasValue && grupAdiDers.SecmeliGrupId.Value == secmeliGrupId.Value)
+										{
+											// Aynı grup ID'ye sahip tüm dersleri bul
+											secmeliDerslerTum = await _context.DersProgramlari
+												.Where(d => d.Sinif == sinif && 
+												           d.Bolum == bolum &&
+												           d.IsSecmeli == true &&
+												           d.Donem == aktifDonem &&
+												           d.SecmeliGrupId == secmeliGrupId.Value)
+												.ToListAsync();
+										}
+										else
+										{
+											// SecmeliGrupId yoksa veya yanlışsa, grup adına sahip dersi ekle
+											secmeliDerslerTum = new List<DersProgrami> { grupAdiDers };
+										}
+									}
+									
+									// Hala ders bulunamadıysa, tüm seçmeli dersleri al ve her birinin grup ID'sini belirle
+								if (!secmeliDerslerTum.Any() || secmeliDerslerTum.Count == 1)
+								{
+									// Tüm seçmeli dersleri al ve her birinin grup ID'sini belirle
+										// ÖNEMLİ: Dönem kontrolü YAPILMALI
+									var tumSecmeliDersler = await _context.DersProgramlari
+										.Where(d => d.Sinif == sinif && 
+										           d.Bolum == bolum &&
+											           d.IsSecmeli == true &&
+											           d.Donem == aktifDonem) // Dönem kontrolü eklendi
+										.ToListAsync();
+									
+									var ayniGrupDersleri = new List<DersProgrami>();
+									foreach (var ders in tumSecmeliDersler)
+									{
+										int? dersGrupId = ders.SecmeliGrupId;
+										
+										// Eğer SecmeliGrupId yoksa, ders adına göre belirle
+										if (!dersGrupId.HasValue)
+										{
+											if (sinif == "3. Sınıf" && aktifDonem == 2)
+											{
+												if (ders.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+													dersGrupId = 1;
+												else if (ders.DersAdi.Contains("Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+													dersGrupId = 2;
+												else if (ders.DersAdi.Contains("Üniversite Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+													dersGrupId = 3;
+											}
+											else if (sinif == "3. Sınıf" && aktifDonem == 1)
+											{
+												if (ders.DersAdi.Contains("Seçmeli Ders I", StringComparison.OrdinalIgnoreCase))
+													dersGrupId = 1;
+												else if (ders.DersAdi.Contains("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+													dersGrupId = 2;
+												else if (ders.DersAdi.Contains("Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+													dersGrupId = 3;
+											}
+											else if (sinif == "4. Sınıf")
+											{
+													// 4. Sınıf Güz: Seçmeli Ders V, VI, Üniversite Seçmeli Ders III -> grup ID: 1, 2, 3
+													// 4. Sınıf Bahar: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV -> grup ID: 1, 2, 3
+													if (aktifDonem == 1) // Güz
+													{
+														if (ders.DersAdi.Contains("Seçmeli Ders V", StringComparison.OrdinalIgnoreCase) && !ders.DersAdi.Contains("VI"))
+															dersGrupId = 1;
+														else if (ders.DersAdi.Contains("Seçmeli Ders VI", StringComparison.OrdinalIgnoreCase))
+															dersGrupId = 2;
+														else if (ders.DersAdi.Contains("Üniversite Seçmeli Ders III", StringComparison.OrdinalIgnoreCase))
+															dersGrupId = 3;
+													}
+													else if (aktifDonem == 2) // Bahar
+													{
+														if (ders.DersAdi.Contains("Seçmeli Ders VII", StringComparison.OrdinalIgnoreCase) && !ders.DersAdi.Contains("VIII") && !ders.DersAdi.Contains("IX"))
+															dersGrupId = 1;
+														else if (ders.DersAdi.Contains("Fakülte Teknik Seçmeli Ders", StringComparison.OrdinalIgnoreCase))
+															dersGrupId = 2;
+														else if (ders.DersAdi.Contains("Üniversite Seçmeli Ders IV", StringComparison.OrdinalIgnoreCase))
+															dersGrupId = 3;
+												}
+											}
+										}
+										
+										if (dersGrupId == secmeliGrupId)
+										{
+											ayniGrupDersleri.Add(ders);
+										}
+									}
+									
+									if (ayniGrupDersleri.Any())
+									{
+										secmeliDerslerTum = ayniGrupDersleri;
+										}
+									}
+								}
+								
+								dersProgramiIds = secmeliDerslerTum.Select(d => d.Id).ToList();
+								
+								// ÖNEMLİ: Eğer hala ders bulunamadıysa, grup adına sahip dersin kendisini de ekle
+								// (ör: "Seçmeli Ders II" dersinin kendisi veritabanında grup adı olarak kayıtlı olabilir)
+								if (!dersProgramiIds.Any() && secmeliGrupId.HasValue)
+								{
+									var grupAdiDers = await _context.DersProgramlari
+										.Where(d => d.Sinif == sinif && 
+										           d.Bolum == bolum &&
+										           d.IsSecmeli == true &&
+										           d.Donem == aktifDonem &&
+										           d.DersAdi != null &&
+										           d.DersAdi.Trim().Equals(dersAdi.Trim(), StringComparison.OrdinalIgnoreCase))
+										.FirstOrDefaultAsync();
+									
+									if (grupAdiDers != null)
+									{
+										dersProgramiIds.Add(grupAdiDers.Id);
+									}
+								}
+							}
+							else
+							{
+								// SecmeliGrupId belirlenemediyse, grup adına sahip dersin kendisini bul
+								var grupAdiDers = await _context.DersProgramlari
+									.Where(d => d.Sinif == sinif && 
+									           d.Bolum == bolum &&
+									           d.IsSecmeli == true &&
+									           d.Donem == aktifDonem &&
+									           d.DersAdi != null &&
+									           d.DersAdi.Trim().Equals(dersAdi.Trim(), StringComparison.OrdinalIgnoreCase))
+									.FirstOrDefaultAsync();
+								
+								if (grupAdiDers != null)
+								{
+									dersProgramiIds.Add(grupAdiDers.Id);
+								}
+							}
+						}
+						else
+						{
+							// Normal dersler için: Önce aktif dönemle ara
+							var dersProgramlari = await _context.DersProgramlari
+								.Where(d => (d.DersAdi != null ? d.DersAdi.Trim() : "") == dersAdi && 
+								           (d.Sinif != null ? d.Sinif.Trim() : "") == sinif && 
+								           (d.Bolum != null ? d.Bolum.Trim() : "") == bolum &&
+								           d.Donem == aktifDonem)
+								.ToListAsync();
+							
+							// Eğer aktif dönemle bulunamadıysa, dönem kontrolü yapmadan ara
+							if (!dersProgramlari.Any())
+							{
+								dersProgramlari = await _context.DersProgramlari
+									.Where(d => (d.DersAdi != null ? d.DersAdi.Trim() : "") == dersAdi && 
+									           (d.Sinif != null ? d.Sinif.Trim() : "") == sinif && 
+									           (d.Bolum != null ? d.Bolum.Trim() : "") == bolum)
+									.ToListAsync();
+							}
+							
+							dersProgramiIds = dersProgramlari.Select(d => d.Id).ToList();
+						}
+					}
+				}
+
+				// Ders programı bulunamadıysa log tut ve devam et (diğer dersleri kaydetmeye devam et)
+				if (!dersProgramiIds.Any())
+				{
+					// Hata mesajı için log tut
+					var hataDetay = $"Ders programı bulunamadı: {key}";
+					hataMesajlari.Add(hataDetay);
+					continue;
+				}
+
+				// Her ders programı ID'si için sınav tarihlerini işle
+				foreach (var dersProgramiId in dersProgramiIds)
+				{
+					// Vize tarihi
+					if (model.VizeTarih.HasValue)
+					{
+						var mevcutVize = await _context.SinavTarihleri
+							.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == "Vize");
+						
+						if (mevcutVize != null)
+						{
+							mevcutVize.Tarih = model.VizeTarih.Value;
+							mevcutVize.Saat = model.VizeSaat;
+							mevcutVize.Salon = model.VizeSalon;
+							mevcutVize.Aciklama = model.VizeAciklama;
+							guncellenenSayisi++;
+						}
+						else
+						{
+							_context.SinavTarihleri.Add(new SinavTarihi
+							{
+								DersProgramiId = dersProgramiId,
+								SinavTipi = "Vize",
+								Tarih = model.VizeTarih.Value,
+								Saat = model.VizeSaat,
+								Salon = model.VizeSalon,
+								Aciklama = model.VizeAciklama,
+								OlusturmaTarihi = DateTime.UtcNow
+							});
+							kaydedilenSayisi++;
+						}
+					}
+					else
+					{
+						// Tarih boşsa mevcut vize tarihini sil
+						var mevcutVize = await _context.SinavTarihleri
+							.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == "Vize");
+						if (mevcutVize != null)
+						{
+							_context.SinavTarihleri.Remove(mevcutVize);
+						}
+					}
+
+					// Final tarihi
+					if (model.FinalTarih.HasValue)
+					{
+						var mevcutFinal = await _context.SinavTarihleri
+							.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == "Final");
+						
+						if (mevcutFinal != null)
+						{
+							mevcutFinal.Tarih = model.FinalTarih.Value;
+							mevcutFinal.Saat = model.FinalSaat;
+							mevcutFinal.Salon = model.FinalSalon;
+							mevcutFinal.Aciklama = model.FinalAciklama;
+							guncellenenSayisi++;
+						}
+						else
+						{
+							_context.SinavTarihleri.Add(new SinavTarihi
+							{
+								DersProgramiId = dersProgramiId,
+								SinavTipi = "Final",
+								Tarih = model.FinalTarih.Value,
+								Saat = model.FinalSaat,
+								Salon = model.FinalSalon,
+								Aciklama = model.FinalAciklama,
+								OlusturmaTarihi = DateTime.UtcNow
+							});
+							kaydedilenSayisi++;
+						}
+					}
+					else
+					{
+						// Tarih boşsa mevcut final tarihini sil
+						var mevcutFinal = await _context.SinavTarihleri
+							.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == "Final");
+						if (mevcutFinal != null)
+						{
+							_context.SinavTarihleri.Remove(mevcutFinal);
+						}
+					}
+
+					// Bütünleme tarihi
+					if (model.ButTarih.HasValue)
+					{
+						var mevcutBut = await _context.SinavTarihleri
+							.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == "Büt");
+						
+						if (mevcutBut != null)
+						{
+							mevcutBut.Tarih = model.ButTarih.Value;
+							mevcutBut.Saat = model.ButSaat;
+							mevcutBut.Salon = model.ButSalon;
+							mevcutBut.Aciklama = model.ButAciklama;
+							guncellenenSayisi++;
+						}
+						else
+						{
+							_context.SinavTarihleri.Add(new SinavTarihi
+							{
+								DersProgramiId = dersProgramiId,
+								SinavTipi = "Büt",
+								Tarih = model.ButTarih.Value,
+								Saat = model.ButSaat,
+								Salon = model.ButSalon,
+								Aciklama = model.ButAciklama,
+								OlusturmaTarihi = DateTime.UtcNow
+							});
+							kaydedilenSayisi++;
+						}
+					}
+					else
+					{
+						// Tarih boşsa mevcut bütünleme tarihini sil
+						var mevcutBut = await _context.SinavTarihleri
+							.FirstOrDefaultAsync(s => s.DersProgramiId == dersProgramiId && s.SinavTipi == "Büt");
+						if (mevcutBut != null)
+						{
+							_context.SinavTarihleri.Remove(mevcutBut);
+						}
+					}
+				}
+			}
+
+			await _context.SaveChangesAsync();
+			
+			// Hata mesajlarını kontrol et
+			if (hataMesajlari.Any())
+			{
+				TempData["Warning"] = $"Toplam {kaydedilenSayisi} yeni sınav tarihi eklendi, {guncellenenSayisi} sınav tarihi güncellendi. Ancak bazı dersler için ders programı bulunamadı: {string.Join(", ", hataMesajlari.Take(5))}" + (hataMesajlari.Count > 5 ? $" ve {hataMesajlari.Count - 5} ders daha..." : "");
+			}
+			else
+			{
+				TempData["Success"] = $"Toplam {kaydedilenSayisi} yeni sınav tarihi eklendi, {guncellenenSayisi} sınav tarihi güncellendi.";
+			}
+		}
+		catch (Exception ex)
+		{
+			TempData["Error"] = $"Sınav tarihleri kaydedilirken bir hata oluştu: {ex.Message}";
 		}
 
-		public async Task<IActionResult> Mufredat()
+		return RedirectToAction("SinavTarihleri");
+	}
+
+	public class SinavTarihiModel
+	{
+		public DateTime? VizeTarih { get; set; }
+		public string? VizeSaat { get; set; }
+		public string? VizeSalon { get; set; }
+		public string? VizeAciklama { get; set; }
+		public DateTime? FinalTarih { get; set; }
+		public string? FinalSaat { get; set; }
+		public string? FinalSalon { get; set; }
+		public string? FinalAciklama { get; set; }
+		public DateTime? ButTarih { get; set; }
+		public string? ButSaat { get; set; }
+		public string? ButSalon { get; set; }
+		public string? ButAciklama { get; set; }
+	}
+
+	public async Task<IActionResult> Mufredat()
 		{
 			// Aktif dönem bilgisini al (sistem tarihine göre)
 			var (aktifYil, aktifDonem) = await _sistemTarihiService.GetAktifDonemAsync();
@@ -1445,18 +2867,18 @@ namespace Obs.Controllers
 					new MufredatDersi { DersAdi = "Bilgisayar Grafiği", Kredi = 5 },
 					new MufredatDersi { DersAdi = "Mühendislik Ekonomisine Giriş", Kredi = 3 },
 					// 7. Yarıyıl (Güz) - Seçmeli
-					new MufredatDersi { DersAdi = "Seçmeli Ders VII", Kredi = 3 },
-					new MufredatDersi { DersAdi = "Seçmeli Ders VIII", Kredi = 3 },
-					new MufredatDersi { DersAdi = "Seçmeli Ders IX", Kredi = 3 },
+					new MufredatDersi { DersAdi = "Seçmeli Ders V", Kredi = 3 },
+					new MufredatDersi { DersAdi = "Seçmeli Ders VI", Kredi = 3 },
+					new MufredatDersi { DersAdi = "Üniversite Seçmeli Ders III", Kredi = 3 },
 					// 8. Yarıyıl (Bahar) - Zorunlu/Seçmeli
 					new MufredatDersi { DersAdi = "Seçmeli Tasarım II", Kredi = 6 },
 					new MufredatDersi { DersAdi = "Staj", Kredi = 6 },
 					new MufredatDersi { DersAdi = "Bilgisayar Müh. Lab", Kredi = 3 },
 					new MufredatDersi { DersAdi = "Bilgisayar Müh. Uygulamaları", Kredi = 6 },
 					// 8. Yarıyıl (Bahar) - Seçmeli
-					new MufredatDersi { DersAdi = "Seçmeli Ders X", Kredi = 3 },
-					new MufredatDersi { DersAdi = "Seçmeli Ders XI", Kredi = 3 },
-					new MufredatDersi { DersAdi = "Seçmeli Ders XII", Kredi = 3 }
+					new MufredatDersi { DersAdi = "Seçmeli Ders VII", Kredi = 3 },
+					new MufredatDersi { DersAdi = "Fakülte Teknik Seçmeli Ders", Kredi = 3 },
+					new MufredatDersi { DersAdi = "Üniversite Seçmeli Ders IV", Kredi = 3 }
 				}
 			};
 
@@ -1486,7 +2908,41 @@ namespace Obs.Controllers
 				}
 			}
 			
+			// Veritabanındaki derslerin durumunu kontrol et (hangi dersler veritabanında var)
+			// ÖNEMLİ: Regex kullanımı için önce verileri belleğe çek, sonra filtrele
+			var tumDerslerDbRaw = await _context.DersProgramlari.ToListAsync();
+			var tumDerslerDb = tumDerslerDbRaw
+				.Where(d => !d.DersAdi.StartsWith("Ders ") && 
+				           !(d.DersAdi.Length <= 5 && Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")) &&
+				           !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase))
+				.ToList();
+			
+			// Her sınıf için veritabanındaki dersleri kontrol et
+			var veritabaniDersDurumu = new Dictionary<string, HashSet<string>>();
+			foreach (var sinifKvp in filtrelenmisMufredat)
+			{
+				var sinif = sinifKvp.Key;
+				var sinifDersleri = sinifKvp.Value;
+				var dersSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				
+				foreach (var ders in sinifDersleri)
+				{
+					// Veritabanında bu ders var mı kontrol et
+					var dbDers = tumDerslerDb.FirstOrDefault(d => 
+						d.Sinif == sinif && 
+						d.DersAdi.Equals(ders.DersAdi, StringComparison.OrdinalIgnoreCase));
+					
+					if (dbDers != null)
+					{
+						dersSet.Add(ders.DersAdi);
+					}
+				}
+				
+				veritabaniDersDurumu[sinif] = dersSet;
+			}
+			
 			ViewBag.Mufredat = filtrelenmisMufredat;
+			ViewBag.VeritabaniDersDurumu = veritabaniDersDurumu; // Hangi dersler veritabanında var
 			ViewBag.AktifDonem = aktifDonem == 1 ? "Güz" : "Bahar";
 			ViewBag.AktifYil = aktifYil;
 			
@@ -1611,6 +3067,7 @@ namespace Obs.Controllers
 			// Ayrıca dönem tekrarı durumunu kontrol et ve güncelle
 			var ogrenciAGNOLari = new Dictionary<string, (double GenelAGNO, Dictionary<(int Yil, int Donem), double> DonemAGNOLari)>();
 			var ogrenciDonemTekrarDurumlari = new Dictionary<string, bool>();
+			var ogrenciSinifTekrariBilgileri = new Dictionary<string, (bool SinifTekrariYapiyor, int? SinifTekrariYili, string? OncekiSinif)>();
 			
 			foreach (var ogrenci in ogrenciList)
 			{
@@ -1621,6 +3078,32 @@ namespace Obs.Controllers
 				// Dönem tekrarı durumunu kontrol et ve güncelle
 				var donemTekrarGerekli = CheckDonemTekrar(ogrenci.Id);
 				ogrenciDonemTekrarDurumlari[ogrenci.Id] = donemTekrarGerekli;
+				
+				// Sınıf tekrarı bilgilerini hesapla
+				bool sinifTekrariYapiyor = false;
+				int? sinifTekrariYili = null;
+				string? oncekiSinif = null;
+				
+				if (donemTekrarGerekli)
+				{
+					// Sınıf tekrarı yapan öğrenci için bilgileri al
+					var sinifTekrariBilgisi = GetSinifTekrariBilgisi(ogrenci.Id);
+					sinifTekrariYapiyor = sinifTekrariBilgisi.SinifTekrariYapiyor;
+					sinifTekrariYili = sinifTekrariBilgisi.SinifTekrariYili;
+					oncekiSinif = sinifTekrariBilgisi.OncekiSinif;
+					
+					// Eğer sınıf tekrarı yapıyorsa, öğrencinin sınıfını bir önceki sınıfa güncelle
+					if (sinifTekrariYapiyor && !string.IsNullOrEmpty(oncekiSinif))
+					{
+						if (ogrenci.Sinif != oncekiSinif)
+						{
+							ogrenci.Sinif = oncekiSinif;
+							await _userManager.UpdateAsync(ogrenci);
+						}
+					}
+				}
+				
+				ogrenciSinifTekrariBilgileri[ogrenci.Id] = (sinifTekrariYapiyor, sinifTekrariYili, oncekiSinif);
 				
 				// Veritabanında güncelle
 				if (ogrenci.DönemTekrarıGerekiyor != donemTekrarGerekli)
@@ -1635,6 +3118,7 @@ namespace Obs.Controllers
 			ViewBag.OgretmenDersleri = ogretmenDersleri;
 			ViewBag.OgrenciAGNOLari = ogrenciAGNOLari;
 			ViewBag.OgrenciDonemTekrarDurumlari = ogrenciDonemTekrarDurumlari;
+			ViewBag.OgrenciSinifTekrariBilgileri = ogrenciSinifTekrariBilgileri;
 			ViewBag.AktifYil = aktifYil;
 			ViewBag.AktifDonem = aktifDonem == 1 ? "Güz" : "Bahar";
 			
@@ -1746,12 +3230,13 @@ namespace Obs.Controllers
 
 		[HttpPost]
 		[ValidateAntiForgeryToken]
-		public async Task<IActionResult> OgretmenSinifGuncelle(string userId, string sinif)
+		public Task<IActionResult> OgretmenSinifGuncelle(string userId, string sinif)
 		{
 			// Bu metod artık kullanılmıyor - öğretmenler belirli bir sınıfa bağlı değil
 			// Admin ders seçiyor, sınıf bilgisi ders adından otomatik belirleniyor
 			TempData["Error"] = "Bu işlem artık kullanılmamaktadır. Lütfen ders atama işlemini kullanın.";
-			return RedirectToAction("Kullanicilar");
+			IActionResult result = RedirectToAction("Kullanicilar");
+			return Task.FromResult(result);
 		}
 
 		[HttpPost]
@@ -1896,12 +3381,13 @@ namespace Obs.Controllers
 
 		[HttpPost]
 		[ValidateAntiForgeryToken]
-		public async Task<IActionResult> OgretmenlereVarsayilanSinifAta()
+		public Task<IActionResult> OgretmenlereVarsayilanSinifAta()
 		{
 			// Bu metod artık kullanılmıyor - öğretmenler belirli bir sınıfa bağlı değil
 			// Admin ders seçiyor, sınıf bilgisi ders adından otomatik belirleniyor
 			TempData["Error"] = "Bu işlem artık kullanılmamaktadır. Lütfen ders atama işlemini kullanın.";
-			return RedirectToAction("Kullanicilar");
+			IActionResult result = RedirectToAction("Kullanicilar");
+			return Task.FromResult(result);
 		}
 
 		[HttpPost]
@@ -2085,147 +3571,176 @@ namespace Obs.Controllers
 			return RedirectToAction("DersKayitZamani");
 		}
 
-		// 1. ve 2. sınıf derslerini manuel ekle (hızlı erişim için)
-		[HttpPost]
-		[ValidateAntiForgeryToken]
-		public async Task<IActionResult> EkleBirVeIkiSinifDersleri()
+		// Anlık Ders Kayıtları (Detaylı Görünüm)
+		public async Task<IActionResult> AnlikDersKayitlari()
 		{
-			await EnsureBirVeIkiSinifDersleriAsync();
-			TempData["Success"] = "1. ve 2. sınıf dersleri kontrol edildi ve eksik olanlar eklendi.";
-			return RedirectToAction("DersProgrami");
+			var (aktifYil, aktifDonem) = await _sistemTarihiService.GetAktifDonemAsync();
+			var ogrenciler = await _userManager.GetUsersInRoleAsync("Ogrenci");
+			
+			var model = new List<AnlikDersKayitViewModel>();
+
+			foreach (var ogrenci in ogrenciler)
+			{
+				// Öğrencinin kayıtlı olduğu tüm dersleri getir
+				var tumKayitliDersler = await _context.OgrenciDersKayitlari
+					.Where(k => k.StudentId == ogrenci.Id && k.AkademikYil == aktifYil && k.Donem == aktifDonem)
+					.Include(k => k.DersProgrami)
+					.ToListAsync();
+				
+				// Aynı ders adına sahip kayıtları grupla ve en son kayıt tarihine sahip olanı seç
+				// Öncelik: 1) Not girilmiş kayıt (VizeNot veya FinalNot dolu), 2) En son kayıt tarihi, 3) En yüksek ID
+				var kayitliDersler = tumKayitliDersler
+					.Where(k => k.DersProgrami != null)
+					.GroupBy(k => k.DersProgrami.DersAdi) // Ders adına göre grupla
+					.Select(g => g
+						.OrderByDescending(k => (k.VizeNot.HasValue || k.FinalNot.HasValue) ? 1 : 0) // Önce not girilmiş kayıtlar
+						.ThenByDescending(k => k.KayitTarihi) // Sonra en son kayıt tarihi
+						.ThenByDescending(k => k.Id) // Son olarak en yüksek ID
+						.First())
+					.ToList();
+				
+				var ogrenciModel = new AnlikDersKayitViewModel
+				{
+					Ogrenci = ogrenci,
+					AlttanDersler = await GetAlttanDerslerForAdmin(ogrenci.Id, aktifYil, aktifDonem),
+					UsttenDersler = await GetUsttenDerslerForAdmin(ogrenci.Sinif, activeDonem: aktifDonem),
+					SinifDersleri = await GetSinifDersleriForAdmin(ogrenci.Sinif, activeDonem: aktifDonem),
+					KayitliDersler = kayitliDersler,
+					Agno = CalculateAGNO(ogrenci.Id)
+				};
+				
+				model.Add(ogrenciModel);
+			}
+
+			ViewBag.AktifYil = aktifYil;
+			ViewBag.AktifDonem = aktifDonem == 1 ? "Güz" : "Bahar";
+			
+			return View(model);
 		}
+
+		// Admin için Alttan Dersleri Getir
+		private async Task<List<OgrenciDersKaydi>> GetAlttanDerslerForAdmin(string studentId, int aktifYil, int aktifDonem)
+		{
+			// Tüm FF kayıtlarını getir
+			var tumFFKayitlari = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && k.HarfNotu == "FF")
+				.OrderByDescending(k => k.AkademikYil)
+				.ThenByDescending(k => k.Donem)
+				.ToListAsync();
+			
+			// Bu dönem alttan alınan dersleri getir (IsAlttan = true)
+			var buDonemAlttanDersler = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && 
+				           k.AkademikYil == aktifYil && 
+				           k.Donem == aktifDonem && 
+				           k.IsAlttan == true)
+				.Include(k => k.DersProgrami)
+				.ToListAsync();
+			
+			var tumKayitlar = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && k.HarfNotu != "FF")
+				.ToListAsync();
+
+			var gecerliFFKayitlari = new List<OgrenciDersKaydi>();
+			var dersProgramiIds = tumFFKayitlari.Select(k => k.DersProgramiId).Distinct().ToList();
+			var dersler = await _context.DersProgramlari.Where(d => dersProgramiIds.Contains(d.Id)).ToListAsync();
+			var adminDersMap = dersler.ToDictionary(d => d.Id, d => d);
+
+			// Geçilen derslerin map'i
+			var tumKayitDersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
+			var tumKayitDersler = await _context.DersProgramlari.Where(d => tumKayitDersProgramiIds.Contains(d.Id)).ToListAsync();
+			var tumKayitDersMap = tumKayitDersler.ToDictionary(d => d.Id, d => d);
+
+			// FF kayıtlarını işle
+			foreach (var ffKayit in tumFFKayitlari)
+			{
+				if (!adminDersMap.ContainsKey(ffKayit.DersProgramiId)) continue;
+				
+				var ffDers = adminDersMap[ffKayit.DersProgramiId];
+				
+				// ÖNEMLİ: Sadece aktif dönemde açık olan dersleri göster
+				// Yani sistem Güz dönemindeyse, sadece Güz döneminde açık olan alttan dersleri göster
+				if (ffDers.Donem != aktifDonem)
+					continue;
+				
+				// Bu ders için sonradan geçilmiş bir kayıt var mı kontrol et
+				var sonradanGecilmisMi = tumKayitlar.Any(k => 
+				{
+					if (!tumKayitDersMap.ContainsKey(k.DersProgramiId)) return false;
+					var ders = tumKayitDersMap[k.DersProgramiId];
+					return ders.DersAdi == ffDers.DersAdi; // ID yerine isim kontrolü çünkü ders ID'si değişmiş olabilir
+				});
+				
+				// Bu ders bu dönem zaten alttan alınmış mı kontrol et (tekrar göstermemek için)
+				var buDonemAlttanAlinmisMi = buDonemAlttanDersler.Any(k => 
+					k.DersProgrami != null && k.DersProgrami.DersAdi == ffDers.DersAdi);
+				
+				if (!sonradanGecilmisMi && !buDonemAlttanAlinmisMi)
+				{
+					ffKayit.DersProgrami = ffDers; // DersProgrami'ni doldur
+					gecerliFFKayitlari.Add(ffKayit);
+				}
+			}
+
+			// Bu dönem alttan alınan dersleri ekle
+			foreach (var alttanKayit in buDonemAlttanDersler)
+			{
+				if (alttanKayit.DersProgrami != null)
+				{
+					// Ders adına göre zaten eklenmiş mi kontrol et (FF kayıtlarından)
+					var zatenEklenmisMi = gecerliFFKayitlari.Any(k => 
+						k.DersProgrami != null && k.DersProgrami.DersAdi == alttanKayit.DersProgrami.DersAdi);
+					
+					if (!zatenEklenmisMi)
+					{
+						gecerliFFKayitlari.Add(alttanKayit);
+					}
+				}
+			}
+
+			return gecerliFFKayitlari;
+		}
+
+		// Admin için Üstten Alınabilecek Dersleri Getir (Bulunduğu dönemin bir üst sınıfındaki o döneme ait BÜTÜN dersler)
+		private async Task<List<DersProgrami>> GetUsttenDerslerForAdmin(string sinif, int activeDonem)
+		{
+			if (string.IsNullOrEmpty(sinif)) return new List<DersProgrami>();
+			
+			string ustSinif = "";
+			if (sinif == "1. Sınıf") ustSinif = "2. Sınıf";
+			else if (sinif == "2. Sınıf") ustSinif = "3. Sınıf";
+			else if (sinif == "3. Sınıf") ustSinif = "4. Sınıf";
+			else return new List<DersProgrami>(); // 4. sınıfın üstü yok
+
+			// Üst sınıfın o dönemdeki TÜM derslerini getir
+			var dersler = await _context.DersProgramlari
+				.Where(d => d.Sinif == ustSinif && d.Donem == activeDonem)
+				.ToListAsync();
+				
+			return dersler;
+		}
+
+		private async Task<List<DersProgrami>> GetSinifDersleriForAdmin(string sinif, int activeDonem)
+		{
+			if (string.IsNullOrEmpty(sinif)) return new List<DersProgrami>();
+
+			return await _context.DersProgramlari
+				.Where(d => d.Sinif == sinif && d.Donem == activeDonem)
+				.ToListAsync();
+		}
+
+	public class AnlikDersKayitViewModel
+	{
+		public ApplicationUser Ogrenci { get; set; }
+		public List<OgrenciDersKaydi> AlttanDersler { get; set; }
+		public List<DersProgrami> UsttenDersler { get; set; }
+		public List<DersProgrami> SinifDersleri { get; set; }
+		public List<OgrenciDersKaydi> KayitliDersler { get; set; }
+		public double Agno { get; set; }
+		}
+
 
 		// 1. ve 2. sınıf derslerini otomatik ekle (eksik olanları)
-		private async Task EnsureBirVeIkiSinifDersleriAsync()
-		{
-			try
-			{
-				// Öğretmenleri al
-				var teacher1 = await _userManager.FindByEmailAsync("ogretmen@obs.local");   // 1. Sınıf
-				var teacher2 = await _userManager.FindByEmailAsync("ogretmen2@obs.local");  // 2. Sınıf
-
-				if (teacher1 == null || teacher2 == null)
-				{
-					return; // Öğretmenler yoksa sessizce çık
-				}
-
-				var eklenenDersSayisi = 0;
-				var bolum = "Bilgisayar Mühendisliği";
-
-				// 1. Sınıf dersleri
-				var birinciSinifDersleri = new List<(string DersAdi, int Kredi, int Donem)>
-				{
-					// 1. Yarıyıl (Güz) - Donem = 1
-					("Yabancı Dil I", 2, 1),
-					("Matematik I", 6, 1),
-					("Fizik I", 6, 1),
-					("Kimya", 6, 1),
-					("Bilgisayar Mühendisliğine Giriş", 2, 1),
-					("Programlamaya Giriş", 6, 1),
-					("Bilişim Teknolojilerine Giriş", 2, 1),
-					// 2. Yarıyıl (Bahar) - Donem = 2
-					("Yabancı Dil II", 2, 2),
-					("Matematik II", 6, 2),
-					("Fizik II", 6, 2),
-					("Ayrık Matematik", 5, 2),
-					("Lineer Cebir", 5, 2),
-					("Nesneye Yönelik Programlama", 6, 2)
-				};
-
-				// 2. Sınıf dersleri
-				var ikinciSinifDersleri = new List<(string DersAdi, int Kredi, int Donem)>
-				{
-					// 3. Yarıyıl (Güz) - Donem = 1
-					("Türk Dili I", 2, 1),
-					("Atatürk İlkeleri ve İnkılap Tarihi I", 2, 1),
-					("Diferansiyel Denklemler", 5, 1),
-					("Sayısal Tasarım", 6, 1),
-					("Veri Yapıları ve Algoritmalar", 5, 1),
-					("Görsel Programlama", 5, 1),
-					("Programlama Dilleri", 5, 1),
-					// 4. Yarıyıl (Bahar) - Donem = 2
-					("Türk Dili II", 2, 2),
-					("Atatürk İlkeleri ve İnkılap Tarihi II", 2, 2),
-					("Olasılık ve İstatistik", 4, 2),
-					("Bilgisayar Organizasyonu ve Tasarımı", 5, 2),
-					("Otomata Teorisi", 4, 2),
-					("Web Programlama", 4, 2),
-					("Elektronik Devreler", 5, 2),
-					("Sinyaller ve Sistemler", 4, 2)
-				};
-
-				// 1. Sınıf derslerini ekle
-				foreach (var (dersAdi, kredi, donem) in birinciSinifDersleri)
-				{
-					// Bu ders zaten var mı kontrol et
-					var mevcutDers = await _context.DersProgramlari
-						.FirstOrDefaultAsync(d => d.Bolum == bolum && 
-						                          d.Sinif == "1. Sınıf" && 
-						                          d.DersAdi == dersAdi && 
-						                          d.Donem == donem);
-
-					if (mevcutDers == null)
-					{
-						var yeniDers = new DersProgrami
-						{
-							Bolum = bolum,
-							Sinif = "1. Sınıf",
-							Donem = donem,
-							DersAdi = dersAdi,
-							OgretmenId = teacher1.Id,
-							Kredi = kredi,
-							IsSecmeli = false,
-							Kontenjan = 0, // Zorunlu dersler için kontenjan 0
-							Gun = "",
-							Saat = ""
-						};
-
-						_context.DersProgramlari.Add(yeniDers);
-						eklenenDersSayisi++;
-					}
-				}
-
-				// 2. Sınıf derslerini ekle
-				foreach (var (dersAdi, kredi, donem) in ikinciSinifDersleri)
-				{
-					// Bu ders zaten var mı kontrol et
-					var mevcutDers = await _context.DersProgramlari
-						.FirstOrDefaultAsync(d => d.Bolum == bolum && 
-						                          d.Sinif == "2. Sınıf" && 
-						                          d.DersAdi == dersAdi && 
-						                          d.Donem == donem);
-
-					if (mevcutDers == null)
-					{
-						var yeniDers = new DersProgrami
-						{
-							Bolum = bolum,
-							Sinif = "2. Sınıf",
-							Donem = donem,
-							DersAdi = dersAdi,
-							OgretmenId = teacher2.Id,
-							Kredi = kredi,
-							IsSecmeli = false,
-							Kontenjan = 0, // Zorunlu dersler için kontenjan 0
-							Gun = "",
-							Saat = ""
-						};
-
-						_context.DersProgramlari.Add(yeniDers);
-						eklenenDersSayisi++;
-					}
-				}
-
-				if (eklenenDersSayisi > 0)
-				{
-					await _context.SaveChangesAsync();
-				}
-			}
-			catch (Exception)
-			{
-				// Hata durumunda sessizce devam et
-			}
-		}
 
 		// Dummy dersleri veritabanından tamamen sil
 		private async Task DeleteDummyDerslerAsync()
@@ -2282,21 +3797,35 @@ namespace Obs.Controllers
 			var donemGruplari = tumKayitlar
 				.Where(k => dersMap.ContainsKey(k.DersProgramiId))
 				.GroupBy(k => new { k.AkademikYil, k.Donem })
+				.OrderBy(g => g.Key.AkademikYil)
+				.ThenBy(g => g.Key.Donem)
 				.ToList();
 
 			var donemAGNOLari = new Dictionary<(int, int), double>();
 
+			// Her dönem için kümülatif AGNO hesapla (o döneme kadar olan tüm derslerden)
 			foreach (var donemGrup in donemGruplari)
 			{
-				var donemKayitlari = donemGrup.ToList();
+				var donemTarihi = new { donemGrup.Key.AkademikYil, donemGrup.Key.Donem };
+				
+				// Bu döneme kadar olan TÜM kayıtları al (kümülatif)
+				var buDonemeKadarKayitlar = tumKayitlar
+					.Where(k => dersMap.ContainsKey(k.DersProgramiId))
+					.Where(k => 
+						k.AkademikYil < donemTarihi.AkademikYil || 
+						(k.AkademikYil == donemTarihi.AkademikYil && k.Donem <= donemTarihi.Donem))
+					.ToList();
 
 				// Aynı ders için tekrar alınanları filtrele (en son not geçerli)
-				var dersAdiGruplari = donemKayitlari
+				var dersAdiGruplari = buDonemeKadarKayitlar
 					.GroupBy(k => dersMap[k.DersProgramiId].DersAdi)
 					.ToList();
 
 				var sonKayitlar = dersAdiGruplari
-					.Select(g => g.OrderByDescending(k => k.KayitTarihi).First())
+					.Select(g => g.OrderByDescending(k => k.AkademikYil)
+						.ThenByDescending(k => k.Donem)
+						.ThenByDescending(k => k.KayitTarihi)
+						.First())
 					.ToList();
 
 				double toplamPuan = 0.0;
@@ -2312,8 +3841,9 @@ namespace Obs.Controllers
 					}
 				}
 
-				var donemAGNO = toplamKredi > 0 ? Math.Round(toplamPuan / toplamKredi, 2, MidpointRounding.AwayFromZero) : 0.0;
-				donemAGNOLari[(donemGrup.Key.AkademikYil, donemGrup.Key.Donem)] = donemAGNO;
+				// Kümülatif AGNO hesapla (bu döneme kadar olan tüm derslerden)
+				var kumulatifAGNO = toplamKredi > 0 ? Math.Round(toplamPuan / toplamKredi, 2, MidpointRounding.AwayFromZero) : 0.0;
+				donemAGNOLari[(donemGrup.Key.AkademikYil, donemGrup.Key.Donem)] = kumulatifAGNO;
 			}
 
 			return donemAGNOLari;
@@ -2465,6 +3995,159 @@ namespace Obs.Controllers
 			return false;
 		}
 
+		// Sınıf tekrarı bilgilerini getir
+		private (bool SinifTekrariYapiyor, int? SinifTekrariYili, string? OncekiSinif) GetSinifTekrariBilgisi(string studentId)
+		{
+			try
+			{
+				var donemTekrarGerekliKontrol = CheckDonemTekrar(studentId);
+				if (!donemTekrarGerekliKontrol)
+					return (false, null, null);
+
+				// Tüm kayıtları getir (harf notu olanlar)
+				var tumKayitlar = _context.OgrenciDersKayitlari
+					.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
+					.ToList();
+
+				if (tumKayitlar.Count < 2)
+					return (false, null, null);
+
+				// Ders programı bilgilerini getir
+				var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
+				var dersProgramlari = _context.DersProgramlari
+					.Where(d => dersProgramiIds.Contains(d.Id))
+					.ToList();
+
+				var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
+
+				// Dönemlere göre grupla
+				var donemGruplari = tumKayitlar
+					.Where(k => dersMap.ContainsKey(k.DersProgramiId))
+					.GroupBy(k => new { k.AkademikYil, k.Donem })
+					.OrderByDescending(g => g.Key.AkademikYil)
+					.ThenByDescending(g => g.Key.Donem)
+					.ToList();
+
+				if (donemGruplari.Count < 2)
+					return (false, null, null);
+
+				// Son 2 dönemin bilgilerini al
+				var sonDonem = donemGruplari[0];
+				var oncekiDonem = donemGruplari[1];
+
+				// Son 2 dönemin sınıf bilgilerini al
+				var sonIkiDonemSiniflari = GetSonIkiDonemSiniflari(studentId);
+				if (sonIkiDonemSiniflari == null || sonIkiDonemSiniflari.Count != 2)
+					return (false, null, null);
+
+				var sonDonemSinifi = sonIkiDonemSiniflari[0];
+				var oncekiDonemSinifi = sonIkiDonemSiniflari[1];
+
+				// Aynı sınıfta iki dönem üst üste 2 altında düşmüşse sınıf tekrarı yapıyor
+				if (!string.IsNullOrEmpty(sonDonemSinifi) && !string.IsNullOrEmpty(oncekiDonemSinifi) &&
+				    sonDonemSinifi.Equals(oncekiDonemSinifi, StringComparison.OrdinalIgnoreCase))
+				{
+					// Sınıf tekrarı yılı: Son dönemin akademik yılı (veya bir önceki dönemin yılı, eğer aynı yıl içindeyse)
+					var sinifTekrariYili = sonDonem.Key.AkademikYil;
+					// Eğer aynı yıl içindeyse (Güz ve Bahar), o yıl sınıf tekrarı yılı
+					if (sonDonem.Key.AkademikYil == oncekiDonem.Key.AkademikYil)
+					{
+						sinifTekrariYili = sonDonem.Key.AkademikYil;
+					}
+					else
+					{
+						// Farklı yıllarda ise, bir önceki dönemin yılı sınıf tekrarı yılı
+						sinifTekrariYili = oncekiDonem.Key.AkademikYil;
+					}
+
+					return (true, sinifTekrariYili, oncekiDonemSinifi);
+				}
+
+				return (false, null, null);
+			}
+			catch
+			{
+				return (false, null, null);
+			}
+		}
+
+		// Son 2 dönemin sınıf bilgilerini getir
+		private List<string?> GetSonIkiDonemSiniflari(string studentId)
+		{
+			var tumKayitlar = _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
+				.ToList();
+
+			if (tumKayitlar.Count < 2)
+			{
+				return new List<string?>();
+			}
+
+			// Ders programı bilgilerini getir
+			var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
+			var dersProgramlari = _context.DersProgramlari
+				.Where(d => dersProgramiIds.Contains(d.Id))
+				.ToList();
+
+			var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
+
+			// Dönemlere göre grupla
+			var donemGruplari = tumKayitlar
+				.Where(k => dersMap.ContainsKey(k.DersProgramiId))
+				.GroupBy(k => new { k.AkademikYil, k.Donem })
+				.OrderByDescending(g => g.Key.AkademikYil)
+				.ThenByDescending(g => g.Key.Donem)
+				.ToList();
+
+			if (donemGruplari.Count < 2)
+			{
+				return new List<string?>();
+			}
+
+			var sonIkiDonemSiniflari = new List<string?>();
+
+			for (int i = 0; i < Math.Min(2, donemGruplari.Count); i++)
+			{
+				var donem = donemGruplari[i];
+				var donemKayitlari = donem.ToList();
+
+				// Aynı ders için tekrar alınanları filtrele (en son not geçerli)
+				var dersAdiGruplari = donemKayitlari
+					.GroupBy(k => dersMap[k.DersProgramiId].DersAdi)
+					.ToList();
+
+				var sonKayitlar = dersAdiGruplari
+					.Select(g => g.OrderByDescending(k => k.KayitTarihi).First())
+					.ToList();
+
+				// Bu dönemde öğrencinin hangi sınıfta olduğunu belirle
+				// En çok aldığı derslerin sınıfına bakarak belirle
+				var sinifSayilari = new Dictionary<string, int>();
+				foreach (var kayit in sonKayitlar)
+				{
+					if (dersMap.ContainsKey(kayit.DersProgramiId))
+					{
+						var dersSinifi = dersMap[kayit.DersProgramiId].Sinif;
+						if (!string.IsNullOrEmpty(dersSinifi))
+						{
+							if (!sinifSayilari.ContainsKey(dersSinifi))
+								sinifSayilari[dersSinifi] = 0;
+							sinifSayilari[dersSinifi]++;
+						}
+					}
+				}
+
+				// En çok ders alınan sınıfı bul
+				var donemSinifi = sinifSayilari.Any() 
+					? sinifSayilari.OrderByDescending(s => s.Value).First().Key 
+					: null;
+				
+				sonIkiDonemSiniflari.Add(donemSinifi);
+			}
+
+			return sonIkiDonemSiniflari;
+		}
+
 		// Son 2 dönemin AGNO'sunu kontrol et (MADDE 29: Başarısızlık durumu)
 		// En son AGNO ve bir önceki AGNO < 2.00 ise başarısız duruma düşer
 		// İki dönem üst üste AGNO 2'nin altında kalırsa:
@@ -2551,9 +4234,28 @@ namespace Obs.Controllers
 			}
 
 			// MADDE 29: Son iki dönemdeki kümülatif AGNO'ların ikisi de < 2.00 ise başarısız
+			// ÖNEMLİ: Aynı sınıfta iki dönem üst üste 2 altında düşmüşse sınıf tekrarı yapmalı
 			if (sonIkiDonemKumulatifAGNO.Count == 2)
 			{
-				return sonIkiDonemKumulatifAGNO[0] < 2.00 && sonIkiDonemKumulatifAGNO[1] < 2.00;
+				var herIkiDonemdeDusukMu = sonIkiDonemKumulatifAGNO[0] < 2.00 && sonIkiDonemKumulatifAGNO[1] < 2.00;
+				
+				if (herIkiDonemdeDusukMu)
+				{
+					// Son iki dönemin sınıf bilgilerini al
+					var sonIkiDonemSiniflari = GetSonIkiDonemSiniflari(studentId);
+					if (sonIkiDonemSiniflari != null && sonIkiDonemSiniflari.Count == 2)
+					{
+						var sonDonemSinifi = sonIkiDonemSiniflari[0];
+						var oncekiDonemSinifi = sonIkiDonemSiniflari[1];
+						
+						// Aynı sınıfta iki dönem üst üste 2 altında düşmüşse sınıf tekrarı yapmalı
+						if (!string.IsNullOrEmpty(sonDonemSinifi) && !string.IsNullOrEmpty(oncekiDonemSinifi) &&
+						    sonDonemSinifi.Equals(oncekiDonemSinifi, StringComparison.OrdinalIgnoreCase))
+						{
+							return true; // Aynı sınıfta iki dönem üst üste 2 altında → Sınıf tekrarı
+						}
+					}
+				}
 			}
 
 			return false;
@@ -2736,7 +4438,6 @@ namespace Obs.Controllers
 				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciTalepleri WHERE UserId IN ({ogrenciIdsString})");
 				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciGirisleri WHERE UserId IN ({ogrenciIdsString})");
 				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciRolleri WHERE UserId IN ({ogrenciIdsString})");
-				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciJetonlari WHERE UserId IN ({ogrenciIdsString})");
 				
 				// 5. Son olarak kullanıcıları sil
 				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM Kullanicilar WHERE Id IN ({ogrenciIdsString})");
@@ -2848,7 +4549,7 @@ namespace Obs.Controllers
 		}
 
 
-		// Tek bir öğrenciyi sistemden tamamen sil
+		// Tek bir öğrenciyi sistemden tamamen sil - Veritabanındaki TÜM kayıtları siler
 		[HttpPost]
 		[ValidateAntiForgeryToken]
 		public async Task<IActionResult> OgrenciSil(string userId)
@@ -2878,53 +4579,10 @@ namespace Obs.Controllers
 
 				var ogrenciEmail = ogrenci.Email;
 
-				// 1. Öğrencinin ders kayıtlarını sil
-				var dersKayitlari = await _context.OgrenciDersKayitlari
-					.Where(k => k.StudentId == userId)
-					.ToListAsync();
-				
-				if (dersKayitlari.Any())
-				{
-					_context.OgrenciDersKayitlari.RemoveRange(dersKayitlari);
-					await _context.SaveChangesAsync();
-				}
+				// Öğrenciyi tamamen sil (tüm veritabanı kayıtları dahil)
+				await SilOgrenciTamamenAsync(ogrenci);
 
-				// 2. Öğrencinin dönem AGNO kayıtlarını sil (tablo varsa)
-				try
-				{
-					var agnoKayitlari = await _context.OgrenciDonemAGNOLari
-						.Where(a => a.StudentId == userId)
-						.ToListAsync();
-					
-					if (agnoKayitlari.Any())
-					{
-						_context.OgrenciDonemAGNOLari.RemoveRange(agnoKayitlari);
-						await _context.SaveChangesAsync();
-					}
-				}
-				catch (Exception)
-				{
-					// Tablo yoksa sessizce devam et
-				}
-
-				// 3. Öğrencinin rollerini kaldır
-				var ogrenciRolleri = await _userManager.GetRolesAsync(ogrenci);
-				if (ogrenciRolleri.Any())
-				{
-					await _userManager.RemoveFromRolesAsync(ogrenci, ogrenciRolleri);
-				}
-
-				// 4. Öğrenci kullanıcısını sil
-				var result = await _userManager.DeleteAsync(ogrenci);
-				if (result.Succeeded)
-				{
-					TempData["Success"] = $"Öğrenci {ogrenciEmail} ve tüm kayıtları başarıyla silindi.";
-				}
-				else
-				{
-					var hatalar = string.Join(", ", result.Errors.Select(e => e.Description));
-					TempData["Error"] = $"Öğrenci silinirken bir hata oluştu: {hatalar}";
-				}
+				TempData["Success"] = $"Öğrenci {ogrenciEmail} ve veritabanındaki TÜM kayıtları (ders kayıtları, AGNO kayıtları, Identity kayıtları) başarıyla silindi.";
 			}
 			catch (Exception ex)
 			{
@@ -3025,7 +4683,7 @@ namespace Obs.Controllers
 			}
 		}
 
-		// Öğrenciyi tamamen sil (yardımcı metod) - Identity'den TAMAMEN siler
+		// Öğrenciyi tamamen sil (yardımcı metod) - Veritabanındaki TÜM kayıtları siler
 		private async Task SilOgrenciTamamenAsync(ApplicationUser ogrenci)
 		{
 			var ogrenciId = ogrenci.Id;
@@ -3043,31 +4701,30 @@ namespace Obs.Controllers
 				// Tablo yoksa sessizce devam et
 			}
 
-			// 3. Öğrencinin TÜM claims'lerini sil (Identity'den tamamen temizlemek için)
-			var claims = await _userManager.GetClaimsAsync(ogrenci);
-			foreach (var claim in claims)
+			// 3. Ogrenciler tablosundan sil (varsa)
+			try
 			{
-				await _userManager.RemoveClaimAsync(ogrenci, claim);
+				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM Ogrenciler WHERE UserId = '{ogrenciId}'");
+			}
+			catch (Exception)
+			{
+				// Tablo yoksa veya kayıt yoksa sessizce devam et
 			}
 
-			// 4. Öğrencinin TÜM rollerini kaldır
-			var ogrenciRolleri = await _userManager.GetRolesAsync(ogrenci);
-			if (ogrenciRolleri.Any())
+			// 4. Identity tablolarından TAMAMEN sil (Türkçe tablo adları)
+			// Claims, roles, logins, tokens dahil HER ŞEYİ siler
+			try
 			{
-				await _userManager.RemoveFromRolesAsync(ogrenci, ogrenciRolleri);
+				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciTalepleri WHERE UserId = '{ogrenciId}'");
+				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciGirisleri WHERE UserId = '{ogrenciId}'");
+				await _context.Database.ExecuteSqlRawAsync($"DELETE FROM KullaniciRolleri WHERE UserId = '{ogrenciId}'");
+			}
+			catch (Exception)
+			{
+				// Tablolar yoksa sessizce devam et
 			}
 
-			// 5. Öğrencinin TÜM login'lerini sil
-			var logins = await _userManager.GetLoginsAsync(ogrenci);
-			foreach (var login in logins)
-			{
-				await _userManager.RemoveLoginAsync(ogrenci, login.LoginProvider, login.ProviderKey);
-			}
-
-			// 6. Öğrencinin TÜM token'larını sil
-			await _userManager.RemoveAuthenticationTokenAsync(ogrenci, "", "");
-			
-			// 7. Son olarak kullanıcıyı Identity'den TAMAMEN sil
+			// 5. Son olarak kullanıcıyı Identity'den TAMAMEN sil
 			await _userManager.DeleteAsync(ogrenci);
 		}
 
@@ -3153,15 +4810,53 @@ namespace Obs.Controllers
 				return 2; // Sadece Bahar dönemi
 			}
 
+			// ÖNEMLİ: "Seçmeli Ders II" Güz döneminde, "Üniversite Seçmeli Ders II" Bahar döneminde
+			// Bu kontrol "II" kontrolünden önce yapılmalı
+			if (dersAdiTrimmed.Equals("Seçmeli Ders II", StringComparison.OrdinalIgnoreCase))
+				return 1; // Güz
+			
 			// "II" ile biten dersler Bahar dönemi (önce "II" kontrolü, sonra "I" kontrolü)
 			if (dersAdiTrimmed.EndsWith("II", StringComparison.OrdinalIgnoreCase))
 				return 2; // Bahar
 
-			// "I" ile biten dersler Güz dönemi
-			if (dersAdiTrimmed.EndsWith("I", StringComparison.OrdinalIgnoreCase))
-				return 1; // Güz
-
 			// Özel durumlar: Bazı dersler sadece belirli dönemlerde olabilir
+			// ÖNEMLİ: 3. sınıf Bahar dersleri kontrolü "I" kontrolünden ÖNCE yapılmalı
+			// Çünkü "Algoritmaların Tasarımı ve Analizi" ve "Kontrol Sistemleri" "i" ile bitiyor
+			if (sinifNumarasi == 3)
+			{
+				// 3. sınıf Bahar dersleri (6. Yarıyıl) - ÖNCE kontrol et
+				var baharDersleri3Sinif = new[] { 
+					"Algoritmaların Tasarımı ve Analizi", 
+					"Bilgisayar Ağları", 
+					"Paralel Programlamaya Giriş", 
+					"Kontrol Sistemleri", 
+					"Seçmeli Ders III", 
+					"Seçmeli Ders IV", 
+					"Üniversite Seçmeli Ders II", 
+					"Seçmeli Ders 3", 
+					"Seçmeli Ders 4", 
+					"Üniversite Seçmeli Ders 2" 
+				};
+				if (baharDersleri3Sinif.Any(d => dersAdiTrimmed.Equals(d, StringComparison.OrdinalIgnoreCase)))
+					return 2; // Bahar
+				
+				// 3. sınıf Güz dersleri (5. Yarıyıl)
+				var guzDersleri3Sinif = new[] { 
+					"İşletim Sistemleri", 
+					"Yazılım Mühendisliği", 
+					"Mikrodenetleyiciler", 
+					"Veri Tabanı Yönetim Sistemleri", 
+					"Seçmeli Ders I", 
+					"Seçmeli Ders II", 
+					"Üniversite Seçmeli Ders I", 
+					"Seçmeli Ders 1", 
+					"Seçmeli Ders 2", 
+					"Üniversite Seçmeli Ders 1" 
+				};
+				if (guzDersleri3Sinif.Any(d => dersAdiTrimmed.Equals(d, StringComparison.OrdinalIgnoreCase)))
+					return 1; // Güz
+			}
+
 			// 1. Sınıf Güz dersleri (1. Yarıyıl)
 			var guzDersleri1Sinif = new[] { "Bilgisayar Mühendisliğine Giriş", "Programlamaya Giriş", "Bilişim Teknolojilerine Giriş", "Kimya" };
 			if (sinifNumarasi == 1 && guzDersleri1Sinif.Any(d => dersAdiTrimmed.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
@@ -3182,16 +4877,9 @@ namespace Obs.Controllers
 			if (sinifNumarasi == 2 && baharDersleri2Sinif.Any(d => dersAdiTrimmed.Equals(d, StringComparison.OrdinalIgnoreCase)))
 				return 2; // Bahar
 
-			// 3. sınıf Güz dersleri (5. Yarıyıl)
-			var guzDersleri3Sinif = new[] { "İşletim Sistemleri", "Yazılım Mühendisliği", "Mikrodenetleyiciler", "Veri Tabanı Yönetim Sistemleri", "Seçmeli Ders I", "Seçmeli Ders II", "Üniversite Seçmeli Ders I", "Seçmeli Ders 1", "Seçmeli Ders 2", "Üniversite Seçmeli Ders 1" };
-			if (sinifNumarasi == 3 && guzDersleri3Sinif.Any(d => dersAdiTrimmed.Equals(d, StringComparison.OrdinalIgnoreCase) || dersAdiTrimmed.Contains(d, StringComparison.OrdinalIgnoreCase)))
+			// "I" ile biten dersler Güz dönemi (3. sınıf Bahar dersleri kontrolünden SONRA)
+			if (dersAdiTrimmed.EndsWith("I", StringComparison.OrdinalIgnoreCase))
 				return 1; // Güz
-
-
-			// 3. sınıf Bahar dersleri (6. Yarıyıl)
-			var baharDersleri3Sinif = new[] { "Algoritmaların Tasarımı ve Analizi", "Bilgisayar Ağları", "Paralel Programlamaya Giriş", "Kontrol Sistemleri", "Seçmeli Ders III", "Seçmeli Ders IV", "Üniversite Seçmeli Ders II", "Seçmeli Ders 3", "Seçmeli Ders 4", "Üniversite Seçmeli Ders 2" };
-			if (sinifNumarasi == 3 && baharDersleri3Sinif.Any(d => dersAdiTrimmed.Equals(d, StringComparison.OrdinalIgnoreCase) || dersAdiTrimmed.Contains(d, StringComparison.OrdinalIgnoreCase)))
-				return 2; // Bahar
 
 			// 4. sınıf Güz dersleri (7. Yarıyıl)
 			var guzDersleri4Sinif = new[] { "İş Sağlığı ve Güvenliği I", "İş Sağlığı ve Güvenliği", "Seçmeli Tasarım I", "Mobil Programlama", "Bilgisayar Grafiği", "Mühendislik Ekonomisine Giriş", "Seçmeli Ders V", "Seçmeli Ders VI", "Üniversite Seçmeli Ders III", "Seçmeli Ders 5", "Seçmeli Ders 6", "Üniversite Seçmeli Ders 3" };
@@ -3727,25 +5415,45 @@ namespace Obs.Controllers
 		}
 
 		// Seçmeli ders numarasını Roma rakamına çevir
-		private string GetSecmeliDersRomaNumarasi(int numara)
+	private string GetSecmeliDersRomaNumarasi(int numara)
+	{
+		return numara switch
 		{
-			return numara switch
-			{
-				1 => "I",
-				2 => "II",
-				3 => "III",
-				4 => "IV",
-				5 => "V",
-				6 => "VI",
-				7 => "VII",
-				8 => "VIII",
-				9 => "IX",
-				10 => "X",
-				11 => "XI",
-				12 => "XII",
-				_ => numara.ToString()
-			};
-		}
+			1 => "I",
+			2 => "II",
+			3 => "III",
+			4 => "IV",
+			5 => "V",
+			6 => "VI",
+			7 => "VII",
+			8 => "VIII",
+			9 => "IX",
+			10 => "X",
+			11 => "XI",
+			12 => "XII",
+			_ => numara.ToString()
+		};
+	}
+
+	private int GetRomaRakamindanNumara(string romaRakami)
+	{
+		return romaRakami switch
+		{
+			"I" => 1,
+			"II" => 2,
+			"III" => 3,
+			"IV" => 4,
+			"V" => 5,
+			"VI" => 6,
+			"VII" => 7,
+			"VIII" => 8,
+			"IX" => 9,
+			"X" => 10,
+			"XI" => 11,
+			"XII" => 12,
+			_ => 0
+		};
+	}
 
 		// Sınıf ve döneme göre seçmeli ders isimlerini döndür (Her dönem 3 grup, her grupta 2 ders)
 		private List<List<string>> GetSecmeliDersIsimleri(string sinif, int donem)
@@ -3795,6 +5503,969 @@ namespace Obs.Controllers
 			}
 
 			return new List<List<string>>();
+		}
+
+		// 4. Sınıf Güz dönemi seçmeli derslerini temizle ve düzelt
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		public async Task<IActionResult> TemizleVeDuzenle4SinifGuzSecmeliler()
+		{
+			try
+			{
+				// 4. Sınıf Güz dönemindeki tüm seçmeli dersleri al
+				var tumSecmeliDersler = await _context.DersProgramlari
+					.Where(d => d.Sinif == "4. Sınıf" && 
+					           d.Donem == 1 && 
+					           d.IsSecmeli)
+					.ToListAsync();
+
+				// Doğru grup adları
+				var dogruGrupAdlari = new Dictionary<int, string>
+				{
+					{ 1, "Seçmeli Ders V" },
+					{ 2, "Seçmeli Ders VI" },
+					{ 3, "Üniversite Seçmeli Ders III" }
+				};
+
+				// Yanlış grup adları (silinecek)
+				var yanlisGrupAdlari = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+				{
+					"Seçmeli Ders VII",
+					"Seçmeli Ders VIII",
+					"Seçmeli Ders IX"
+				};
+
+				int silinenDersSayisi = 0;
+				int guncellenenDersSayisi = 0;
+
+				// Önce yanlış grup adlarına sahip dersleri sil (öğrenci kaydı yoksa)
+				foreach (var ders in tumSecmeliDersler.Where(d => yanlisGrupAdlari.Contains(d.DersAdi)))
+				{
+					var kayitliOgrenciler = await _context.OgrenciDersKayitlari
+						.Where(k => k.DersProgramiId == ders.Id)
+						.AnyAsync();
+
+					if (!kayitliOgrenciler)
+					{
+						_context.DersProgramlari.Remove(ders);
+						silinenDersSayisi++;
+					}
+				}
+				await _context.SaveChangesAsync();
+
+				// GetSecmeliDersIsimleri'nden tanımlı ders isimlerini al
+				var secmeliDersIsimleri = GetSecmeliDersIsimleri("4. Sınıf", 1);
+				var tanimliDersIsimleri = secmeliDersIsimleri
+					.SelectMany(g => g)
+					.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+				// Veritabanındaki mevcut seçmeli dersleri al (gerçek ders isimleriyle)
+				var mevcutSecmeliDersler = await _context.DersProgramlari
+					.Where(d => d.Sinif == "4. Sınıf" && 
+					           d.Donem == 1 && 
+					           d.IsSecmeli &&
+					           tanimliDersIsimleri.Contains(d.DersAdi))
+					.ToListAsync();
+
+				// Her grup için derslerin DersAdi'ni grup adıyla güncelle
+				for (int grupIndex = 0; grupIndex < secmeliDersIsimleri.Count; grupIndex++)
+				{
+					var grup = secmeliDersIsimleri[grupIndex];
+					var grupId = grupIndex + 1; // 1, 2, 3
+					var grupAdi = dogruGrupAdlari[grupId];
+
+					// Bu gruptaki dersleri bul
+					foreach (var dersAdi in grup)
+					{
+						var ders = mevcutSecmeliDersler
+							.FirstOrDefault(d => d.DersAdi.Equals(dersAdi, StringComparison.OrdinalIgnoreCase));
+
+						if (ders != null)
+						{
+							// Grup ID'yi güncelle
+							if (ders.SecmeliGrupId != grupId)
+							{
+								ders.SecmeliGrupId = grupId;
+								guncellenenDersSayisi++;
+							}
+
+							// DersAdi'ni grup adıyla güncelle (veritabanında grup adı olarak saklanacak)
+							if (ders.DersAdi != grupAdi)
+							{
+								ders.DersAdi = grupAdi;
+								guncellenenDersSayisi++;
+							}
+						}
+					}
+				}
+
+				await _context.SaveChangesAsync();
+
+				TempData["Success"] = $"4. Sınıf Güz dönemi seçmeli dersleri temizlendi ve düzenlendi. {silinenDersSayisi} yanlış ders silindi, {guncellenenDersSayisi} ders güncellendi. Doğru grup adları: Seçmeli Ders V, Seçmeli Ders VI, Üniversite Seçmeli Ders III";
+				return RedirectToAction("DersProgrami");
+			}
+			catch (Exception ex)
+			{
+				TempData["Error"] = $"Hata oluştu: {ex.Message}";
+				return RedirectToAction("DersProgrami");
+			}
+		}
+
+		// 4. Sınıf Bahar dönemi seçmeli derslerini temizle ve düzelt
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		public async Task<IActionResult> TemizleVeDuzenle4SinifBaharSecmeliler()
+		{
+			try
+			{
+				// 4. Sınıf Bahar dönemindeki tüm seçmeli dersleri al
+				var tumSecmeliDersler = await _context.DersProgramlari
+					.Where(d => d.Sinif == "4. Sınıf" && 
+					           d.Donem == 2 && 
+					           d.IsSecmeli)
+					.ToListAsync();
+
+				// Doğru grup adları
+				var dogruGrupAdlari = new Dictionary<int, string>
+				{
+					{ 1, "Seçmeli Ders VII" },
+					{ 2, "Fakülte Teknik Seçmeli Ders" },
+					{ 3, "Üniversite Seçmeli Ders IV" }
+				};
+
+				// Yanlış grup adları (silinecek)
+				var yanlisGrupAdlari = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+				{
+					"Seçmeli Ders VIII",
+					"Seçmeli Ders IX", 
+					"Seçmeli Ders X",
+					"Seçmeli Ders XI", 
+					"Seçmeli Ders XII"
+				};
+
+				int silinenDersSayisi = 0;
+				int guncellenenDersSayisi = 0;
+
+				// Önce yanlış grup adlarına sahip dersleri sil (öğrenci kaydı yoksa)
+				foreach (var ders in tumSecmeliDersler.Where(d => yanlisGrupAdlari.Contains(d.DersAdi)))
+				{
+					var kayitliOgrenciler = await _context.OgrenciDersKayitlari
+						.Where(k => k.DersProgramiId == ders.Id)
+						.AnyAsync();
+
+					if (!kayitliOgrenciler)
+					{
+						_context.DersProgramlari.Remove(ders);
+						silinenDersSayisi++;
+					}
+				}
+				await _context.SaveChangesAsync();
+
+				// GetSecmeliDersIsimleri'nden tanımlı ders isimlerini al
+				var secmeliDersIsimleri = GetSecmeliDersIsimleri("4. Sınıf", 2);
+				var tanimliDersIsimleri = secmeliDersIsimleri
+					.SelectMany(g => g)
+					.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+				// Veritabanındaki mevcut seçmeli dersleri al (gerçek ders isimleriyle)
+				var mevcutSecmeliDersler = await _context.DersProgramlari
+					.Where(d => d.Sinif == "4. Sınıf" && 
+					           d.Donem == 2 && 
+					           d.IsSecmeli &&
+					           tanimliDersIsimleri.Contains(d.DersAdi))
+					.ToListAsync();
+
+				// Her grup için derslerin DersAdi'ni grup adıyla güncelle
+				for (int grupIndex = 0; grupIndex < secmeliDersIsimleri.Count; grupIndex++)
+				{
+					var grup = secmeliDersIsimleri[grupIndex];
+					var grupId = grupIndex + 1; // 1, 2, 3
+					var grupAdi = dogruGrupAdlari[grupId];
+
+					// Bu gruptaki dersleri bul
+					foreach (var dersAdi in grup)
+					{
+						var ders = mevcutSecmeliDersler
+							.FirstOrDefault(d => d.DersAdi.Equals(dersAdi, StringComparison.OrdinalIgnoreCase));
+
+						if (ders != null)
+						{
+							// Grup ID'yi güncelle
+							if (ders.SecmeliGrupId != grupId)
+							{
+								ders.SecmeliGrupId = grupId;
+								guncellenenDersSayisi++;
+							}
+
+							// DersAdi'ni grup adıyla güncelle (veritabanında grup adı olarak saklanacak)
+							if (ders.DersAdi != grupAdi)
+							{
+								ders.DersAdi = grupAdi;
+								guncellenenDersSayisi++;
+							}
+						}
+					}
+				}
+
+				await _context.SaveChangesAsync();
+
+				TempData["Success"] = $"4. Sınıf Bahar dönemi seçmeli dersleri temizlendi ve düzenlendi. {silinenDersSayisi} yanlış ders silindi, {guncellenenDersSayisi} ders güncellendi. Doğru grup adları: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV";
+				return RedirectToAction("DersProgrami");
+			}
+			catch (Exception ex)
+			{
+				TempData["Error"] = $"Hata oluştu: {ex.Message}";
+				return RedirectToAction("DersProgrami");
+			}
+		}
+
+		// 4. Sınıf yanlış seçmeli derslerini direkt veritabanından sil
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		public async Task<IActionResult> Yanlis4SinifSecmelileriSil()
+		{
+			try
+			{
+				// 4. Sınıf için yanlış ders adları (her iki dönem için)
+				var yanlisDersAdlari = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+				{
+					"Seçmeli Ders VIII",
+					"Seçmeli Ders IX",
+					"Seçmeli Ders X",
+					"Seçmeli Ders XI",
+					"Seçmeli Ders XII"
+				};
+
+				// 4. Sınıf için tüm yanlış dersleri bul (her iki dönem için)
+				var yanlisDersler = await _context.DersProgramlari
+					.Where(d => d.Sinif == "4. Sınıf" && 
+					           d.IsSecmeli &&
+					           yanlisDersAdlari.Contains(d.DersAdi ?? ""))
+					.ToListAsync();
+
+				int silinenDersSayisi = 0;
+				int kayitliOgrenciOlanDersSayisi = 0;
+				var silinemeyenDersler = new List<string>();
+
+				foreach (var ders in yanlisDersler)
+				{
+					// Öğrenci kaydı var mı kontrol et
+					var kayitliOgrenciler = await _context.OgrenciDersKayitlari
+						.Where(k => k.DersProgramiId == ders.Id)
+						.AnyAsync();
+
+					if (!kayitliOgrenciler)
+					{
+						// Sınav tarihlerini de sil
+						var sinavTarihleri = await _context.SinavTarihleri
+							.Where(s => s.DersProgramiId == ders.Id)
+							.ToListAsync();
+						
+						_context.SinavTarihleri.RemoveRange(sinavTarihleri);
+						_context.DersProgramlari.Remove(ders);
+						silinenDersSayisi++;
+					}
+					else
+					{
+						kayitliOgrenciOlanDersSayisi++;
+						silinemeyenDersler.Add($"{ders.DersAdi} (ID: {ders.Id})");
+					}
+				}
+
+				await _context.SaveChangesAsync();
+
+				var mesaj = $"4. Sınıf yanlış seçmeli dersleri temizlendi. {silinenDersSayisi} ders silindi.";
+				if (kayitliOgrenciOlanDersSayisi > 0)
+				{
+					mesaj += $" {kayitliOgrenciOlanDersSayisi} ders öğrenci kaydı olduğu için silinemedi: {string.Join(", ", silinemeyenDersler.Take(5))}";
+					if (silinemeyenDersler.Count > 5)
+						mesaj += $" ve {silinemeyenDersler.Count - 5} ders daha...";
+				}
+
+				TempData["Success"] = mesaj;
+				return RedirectToAction("DersProgrami");
+			}
+			catch (Exception ex)
+			{
+				TempData["Error"] = $"Hata oluştu: {ex.Message}";
+				return RedirectToAction("DersProgrami");
+			}
+		}
+
+		// Raporlar Ana Sayfası
+		public IActionResult Raporlar()
+		{
+			return View();
+		}
+
+		// Öğrenci Raporu
+		public async Task<IActionResult> OgrenciRaporu()
+		{
+			var ogrenciler = await _userManager.GetUsersInRoleAsync("Ogrenci");
+			
+			var ogrenciRaporlari = new List<object>();
+			
+			foreach (var ogrenci in ogrenciler.OrderBy(o => o.Sinif).ThenBy(o => o.Soyad).ThenBy(o => o.Ad))
+			{
+				// Öğrencinin aldığı ders sayısını hesapla
+				var dersSayisi = await _context.OgrenciDersKayitlari
+					.Where(k => k.StudentId == ogrenci.Id)
+					.Select(k => k.DersProgramiId)
+					.Distinct()
+					.CountAsync();
+
+				ogrenciRaporlari.Add(new
+				{
+					StudentId = ogrenci.Id,
+					AdSoyad = $"{ogrenci.Ad ?? ""} {ogrenci.Soyad ?? ""}".Trim(),
+					DersSayisi = dersSayisi,
+					Ortalama = ogrenci.Ortalama
+				});
+			}
+
+			ViewBag.OgrenciRaporlari = ogrenciRaporlari;
+			return View();
+		}
+
+		// Öğrenci Transkript Detay
+		public async Task<IActionResult> OgrenciTranskriptDetay(string studentId)
+		{
+			if (string.IsNullOrEmpty(studentId))
+			{
+				TempData["Error"] = "Öğrenci bulunamadı.";
+				return RedirectToAction("OgrenciRaporu");
+			}
+
+			var ogrenci = await _userManager.FindByIdAsync(studentId);
+			if (ogrenci == null)
+			{
+				TempData["Error"] = "Öğrenci bulunamadı.";
+				return RedirectToAction("OgrenciRaporu");
+			}
+
+			// Öğrencinin tüm ders kayıtlarını getir
+			var tumKayitlar = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId)
+				.ToListAsync();
+
+			// Ders programı bilgilerini getir
+			var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
+			var dersProgramlari = await _context.DersProgramlari
+				.Where(d => dersProgramiIds.Contains(d.Id))
+				.ToListAsync();
+			var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
+
+			// Her dönem için (1-8) ders listesi oluştur
+			var donemDersleri = new Dictionary<int, List<object>>();
+			for (int donem = 1; donem <= 8; donem++)
+			{
+				donemDersleri[donem] = new List<object>();
+			}
+
+			// Dönem numarasını hesaplama fonksiyonu
+			int HesaplaDonemNumarasi(string sinif, int donem)
+			{
+				var sinifNumarasi = 1;
+				if (!string.IsNullOrEmpty(sinif))
+				{
+					var parts = sinif.Split('.');
+					if (parts.Length > 0 && int.TryParse(parts[0].Trim(), out var num))
+					{
+						sinifNumarasi = num;
+					}
+				}
+				return (sinifNumarasi - 1) * 2 + donem;
+			}
+
+			// Her öğrenci için en son kaydını bul (aynı ders için)
+			var ogrenciSonKayitlari = tumKayitlar
+				.Where(k => dersMap.ContainsKey(k.DersProgramiId))
+				.GroupBy(k => new { k.DersProgramiId, k.AkademikYil, k.Donem })
+				.Select(g => g
+					.OrderByDescending(k => !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-")
+					.ThenByDescending(k => k.KayitTarihi)
+					.ThenByDescending(k => k.Id)
+					.First())
+				.ToList();
+
+			foreach (var kayit in ogrenciSonKayitlari)
+			{
+				if (!dersMap.ContainsKey(kayit.DersProgramiId))
+					continue;
+
+				var ders = dersMap[kayit.DersProgramiId];
+				var donemNumarasi = HesaplaDonemNumarasi(ders.Sinif, ders.Donem);
+
+				if (donemNumarasi >= 1 && donemNumarasi <= 8)
+				{
+					var dersDetay = new
+					{
+						DersAdi = ders.DersAdi,
+						Kredi = kayit.Kredi,
+						HarfNotu = kayit.HarfNotu ?? "-",
+						HamNot = kayit.HamNot,
+						VizeNot = kayit.VizeNot,
+						FinalNot = kayit.FinalNot,
+						ButNot = kayit.ButNot,
+						AkademikYil = kayit.AkademikYil,
+						Donem = kayit.Donem,
+						Durum = kayit.Durum,
+						IsSecmeli = kayit.IsSecmeli,
+						IsUstten = kayit.IsUstten,
+						IsAlttan = kayit.IsAlttan
+					};
+
+					donemDersleri[donemNumarasi].Add(dersDetay);
+				}
+			}
+
+			// Her dönem için dersleri sırala
+			foreach (var donem in donemDersleri.Keys)
+			{
+				donemDersleri[donem] = donemDersleri[donem]
+					.OrderBy(d => ((dynamic)d).DersAdi)
+					.ToList();
+			}
+
+			// Öğrenci numarasını email'den çıkar
+			var ogrenciNo = "Tanımlı Değil";
+			if (!string.IsNullOrEmpty(ogrenci.Email))
+			{
+				var emailParts = ogrenci.Email.Split('@');
+				if (emailParts.Length > 0)
+				{
+					var username = emailParts[0];
+					if (username.StartsWith("ogrenci", StringComparison.OrdinalIgnoreCase))
+					{
+						var numara = username.Substring(7);
+						if (string.IsNullOrEmpty(numara))
+						{
+							ogrenciNo = "0001";
+						}
+						else
+						{
+							ogrenciNo = numara.PadLeft(4, '0');
+						}
+					}
+					else
+					{
+						ogrenciNo = username;
+					}
+				}
+			}
+
+			ViewBag.Ogrenci = ogrenci;
+			ViewBag.OgrenciNo = ogrenciNo;
+			ViewBag.DonemDersleri = donemDersleri;
+			ViewBag.GenelOrtalama = ogrenci.Ortalama;
+			return View();
+		}
+
+		// Ders Raporu
+		public async Task<IActionResult> DersRaporu()
+		{
+			var dersler = await _context.DersProgramlari
+				.OrderBy(d => d.Sinif)
+				.ThenBy(d => d.Donem)
+				.ThenBy(d => d.DersAdi)
+				.ToListAsync();
+
+			// Her dönem için (1-8) ders raporları oluştur
+			var donemDersRaporlari = new Dictionary<int, List<object>>();
+			for (int donem = 1; donem <= 8; donem++)
+			{
+				donemDersRaporlari[donem] = new List<object>();
+			}
+
+			// Dönem numarasını hesaplama fonksiyonu
+			int HesaplaDonemNumarasi(string sinif, int donem)
+			{
+				// Sinif formatı: "1. Sınıf", "2. Sınıf", vb.
+				var sinifNumarasi = 1;
+				if (!string.IsNullOrEmpty(sinif))
+				{
+					var parts = sinif.Split('.');
+					if (parts.Length > 0 && int.TryParse(parts[0].Trim(), out var num))
+					{
+						sinifNumarasi = num;
+					}
+				}
+				// Dönem numarası: (Sınıf - 1) * 2 + Donem
+				// 1. Sınıf Güz (1) = 1, 1. Sınıf Bahar (2) = 2
+				// 2. Sınıf Güz (1) = 3, 2. Sınıf Bahar (2) = 4
+				// vb.
+				return (sinifNumarasi - 1) * 2 + donem;
+			}
+
+			foreach (var ders in dersler)
+			{
+				// Bu dersin hangi dönemde olduğunu hesapla
+				var donemNumarasi = HesaplaDonemNumarasi(ders.Sinif, ders.Donem);
+				
+				// Sadece 1-8 arası dönemleri işle
+				if (donemNumarasi < 1 || donemNumarasi > 8)
+					continue;
+
+				// Bu dersi alan öğrenci kayıtlarını getir
+				var tumKayitlar = await _context.OgrenciDersKayitlari
+					.Where(k => k.DersProgramiId == ders.Id)
+					.ToListAsync();
+
+				// Her öğrenci için en son kaydını bul (AkademikYil, Donem, KayitTarihi'ne göre)
+				var ogrenciSonKayitlari = tumKayitlar
+					.GroupBy(k => k.StudentId)
+					.Select(g => g
+						.OrderByDescending(k => k.AkademikYil)
+						.ThenByDescending(k => k.Donem)
+						.ThenByDescending(k => k.KayitTarihi)
+						.First())
+					.ToList();
+
+				// Toplam öğrenci sayısı (distinct student)
+				var toplamOgrenciSayisi = ogrenciSonKayitlari.Count;
+
+				// Geçen öğrenci sayısı (HarfNotu != "FF" ve null/boş değil)
+				var gecenOgrenciSayisi = ogrenciSonKayitlari
+					.Where(k => !string.IsNullOrEmpty(k.HarfNotu) && 
+					           k.HarfNotu != "FF" && 
+					           k.HarfNotu != "-" && 
+					           k.HarfNotu != "M" && 
+					           k.HarfNotu != "G")
+					.Count();
+
+				// Kalan öğrenci sayısı (HarfNotu == "FF" veya Durum == "Kaldi")
+				var kalanOgrenciSayisi = ogrenciSonKayitlari
+					.Where(k => (!string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu == "FF") || 
+					           k.Durum == "Kaldi")
+					.Count();
+
+				var dersRaporu = new
+				{
+					DersProgramiId = ders.Id,
+					DersAdi = ders.DersAdi,
+					ToplamOgrenciSayisi = toplamOgrenciSayisi,
+					GecenOgrenciSayisi = gecenOgrenciSayisi,
+					KalanOgrenciSayisi = kalanOgrenciSayisi,
+					Sinif = ders.Sinif,
+					Donem = ders.Donem
+				};
+
+				donemDersRaporlari[donemNumarasi].Add(dersRaporu);
+			}
+
+			ViewBag.DonemDersRaporlari = donemDersRaporlari;
+			return View();
+		}
+
+		// Ders Detay Sayfası
+		public async Task<IActionResult> DersDetay(int dersProgramiId)
+		{
+			var ders = await _context.DersProgramlari
+				.FirstOrDefaultAsync(d => d.Id == dersProgramiId);
+
+			if (ders == null)
+			{
+				TempData["Error"] = "Ders bulunamadı.";
+				return RedirectToAction("DersRaporu");
+			}
+
+			// Bu dersi alan öğrenci kayıtlarını getir
+			var tumKayitlar = await _context.OgrenciDersKayitlari
+				.Where(k => k.DersProgramiId == dersProgramiId)
+				.ToListAsync();
+
+			// Öğrenci bilgilerini getir
+			var ogrenciIds = tumKayitlar.Select(k => k.StudentId).Distinct().ToList();
+			var ogrenciler = await _userManager.Users
+				.Where(u => ogrenciIds.Contains(u.Id))
+				.ToListAsync();
+			var ogrenciDict = ogrenciler.ToDictionary(o => o.Id, o => o);
+
+			// Her dönem için (1-8) öğrenci detay listesi oluştur
+			var donemOgrenciDetaylari = new Dictionary<int, List<object>>();
+			for (int donem = 1; donem <= 8; donem++)
+			{
+				donemOgrenciDetaylari[donem] = new List<object>();
+			}
+
+			// Kayıtları dönemlere göre grupla ve işle
+			var kayitlarDonemeGore = tumKayitlar
+				.Where(k => k.Donem >= 1 && k.Donem <= 8)
+				.GroupBy(k => new { k.StudentId, k.Donem, k.AkademikYil })
+				.Select(g => g
+					.OrderByDescending(k => k.KayitTarihi)
+					.First())
+				.ToList();
+
+			foreach (var kayit in kayitlarDonemeGore)
+			{
+				if (!ogrenciDict.ContainsKey(kayit.StudentId))
+					continue;
+
+				var ogrenci = ogrenciDict[kayit.StudentId];
+
+				// Öğrenci numarasını email'den çıkar
+				var ogrenciNo = "Tanımlı Değil";
+				if (!string.IsNullOrEmpty(ogrenci.Email))
+				{
+					var emailParts = ogrenci.Email.Split('@');
+					if (emailParts.Length > 0)
+					{
+						var username = emailParts[0];
+						if (username.StartsWith("ogrenci", StringComparison.OrdinalIgnoreCase))
+						{
+							var numara = username.Substring(7); // "ogrenci" sonrası
+							if (string.IsNullOrEmpty(numara))
+							{
+								ogrenciNo = "0001"; // ogrenci@obs.local için
+							}
+							else
+							{
+								ogrenciNo = numara.PadLeft(4, '0'); // 01 -> 0001 formatına çevir
+							}
+						}
+						else
+						{
+							ogrenciNo = username;
+						}
+					}
+				}
+
+				// Durum belirleme (geçti/kaldı)
+				var durum = "Devam";
+				var durumRenk = "#999";
+				if (!string.IsNullOrEmpty(kayit.HarfNotu))
+				{
+					if (kayit.HarfNotu == "FF" || kayit.Durum == "Kaldi")
+					{
+						durum = "Kaldı";
+						durumRenk = "#ff3366";
+					}
+					else if (kayit.HarfNotu != "-" && kayit.HarfNotu != "M" && kayit.HarfNotu != "G")
+					{
+						durum = "Geçti";
+						durumRenk = "#66ff99";
+					}
+				}
+				else if (kayit.Durum == "Gecti")
+				{
+					durum = "Geçti";
+					durumRenk = "#66ff99";
+				}
+				else if (kayit.Durum == "Kaldi")
+				{
+					durum = "Kaldı";
+					durumRenk = "#ff3366";
+				}
+
+				// Sadece geçen ve kalan öğrencileri ekle
+				if (durum == "Geçti" || durum == "Kaldı")
+				{
+					// Not bilgisi
+					var notBilgisi = "";
+					if (kayit.HamNot.HasValue)
+					{
+						notBilgisi = kayit.HamNot.Value.ToString();
+					}
+					else if (kayit.VizeNot.HasValue || kayit.FinalNot.HasValue)
+					{
+						var notlar = new List<string>();
+						if (kayit.VizeNot.HasValue) notlar.Add($"V:{kayit.VizeNot.Value}");
+						if (kayit.FinalNot.HasValue) notlar.Add($"F:{kayit.FinalNot.Value}");
+						if (kayit.ButNot.HasValue) notlar.Add($"B:{kayit.ButNot.Value}");
+						notBilgisi = string.Join(" / ", notlar);
+					}
+					else if (!string.IsNullOrEmpty(kayit.HarfNotu))
+					{
+						notBilgisi = kayit.HarfNotu;
+					}
+					else
+					{
+						notBilgisi = "-";
+					}
+
+					var ogrenciDetay = new
+					{
+						StudentId = kayit.StudentId,
+						OgrenciAdi = $"{ogrenci.Ad ?? ""} {ogrenci.Soyad ?? ""}".Trim(),
+						OgrenciNo = ogrenciNo,
+						Not = notBilgisi,
+						HarfNotu = kayit.HarfNotu ?? "-",
+						Durum = durum,
+						DurumRenk = durumRenk,
+						VizeNot = kayit.VizeNot,
+						FinalNot = kayit.FinalNot,
+						ButNot = kayit.ButNot,
+						HamNot = kayit.HamNot,
+						AkademikYil = kayit.AkademikYil,
+						Soyad = ogrenci.Soyad ?? "",
+						Ad = ogrenci.Ad ?? ""
+					};
+
+					// Öğrenciyi ilgili dönemin listesine ekle
+					if (donemOgrenciDetaylari.ContainsKey(kayit.Donem))
+					{
+						donemOgrenciDetaylari[kayit.Donem].Add(ogrenciDetay);
+					}
+				}
+			}
+
+			// Her dönem için öğrencileri sırala (soyad, sonra ad'a göre)
+			foreach (var donem in donemOgrenciDetaylari.Keys)
+			{
+				donemOgrenciDetaylari[donem] = donemOgrenciDetaylari[donem]
+					.OrderBy(o => ((dynamic)o).Soyad)
+					.ThenBy(o => ((dynamic)o).Ad)
+					.ToList();
+			}
+
+			ViewBag.Ders = ders;
+			ViewBag.DonemOgrenciDetaylari = donemOgrenciDetaylari;
+			return View();
+		}
+
+		// Öğretmen Raporu
+		public async Task<IActionResult> OgretmenRaporu()
+		{
+			var ogretmenler = await _userManager.GetUsersInRoleAsync("Ogretmen");
+			
+			var ogretmenRaporlari = new List<object>();
+			
+			foreach (var ogretmen in ogretmenler.OrderBy(o => o.Soyad).ThenBy(o => o.Ad))
+			{
+				var dersler = await _context.DersProgramlari
+					.Where(d => d.OgretmenId == ogretmen.Id)
+					.ToListAsync();
+
+				// Her ders için öğrenci sayısını hesapla
+				var dersOgrenciSayilari = new List<object>();
+				
+				foreach (var ders in dersler)
+				{
+					var ogrenciSayisi = await _context.OgrenciDersKayitlari
+						.Where(k => k.DersProgramiId == ders.Id)
+						.Select(k => k.StudentId)
+						.Distinct()
+						.CountAsync();
+
+					dersOgrenciSayilari.Add(new
+					{
+						DersAdi = ders.DersAdi,
+						OgrenciSayisi = ogrenciSayisi
+					});
+				}
+
+				ogretmenRaporlari.Add(new
+				{
+					AdSoyad = $"{ogretmen.Ad ?? ""} {ogretmen.Soyad ?? ""}".Trim(),
+					DersSayisi = dersler.Count,
+					Dersler = dersOgrenciSayilari
+				});
+			}
+
+			ViewBag.OgretmenRaporlari = ogretmenRaporlari;
+			return View();
+		}
+
+		// Öğrenci Detay Sayfası
+		public async Task<IActionResult> OgrenciDetay(string studentId)
+		{
+			if (string.IsNullOrEmpty(studentId))
+			{
+				TempData["Error"] = "Öğrenci ID'si belirtilmedi.";
+				return RedirectToAction("Kullanicilar");
+			}
+
+			var ogrenci = await _userManager.FindByIdAsync(studentId);
+			if (ogrenci == null)
+			{
+				TempData["Error"] = "Öğrenci bulunamadı.";
+				return RedirectToAction("Kullanicilar");
+			}
+
+			// Aktif dönem bilgisini al
+			var (aktifYil, aktifDonem) = await _sistemTarihiService.GetAktifDonemAsync();
+
+			// Aktif dönemdeki derslerini getir
+			var aktifDonemDersleri = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && 
+				           k.AkademikYil == aktifYil && 
+				           k.Donem == aktifDonem)
+				.Include(k => k.DersProgrami)
+				.ToListAsync();
+
+			// Öğretmen bilgilerini al
+			var dersProgramiIds = aktifDonemDersleri.Select(k => k.DersProgramiId).Distinct().ToList();
+			var dersProgramlari = await _context.DersProgramlari
+				.Where(d => dersProgramiIds.Contains(d.Id))
+				.ToListAsync();
+
+			var ogretmenIds = dersProgramlari.Select(d => d.OgretmenId).Distinct().ToList();
+			var ogretmenler = await _userManager.Users
+				.Where(u => ogretmenIds.Contains(u.Id))
+				.ToListAsync();
+			var ogretmenDict = ogretmenler.ToDictionary(o => o.Id, o => $"{o.Ad} {o.Soyad}");
+
+			// Tüm notlarını getir (tüm dönemler)
+			var tumNotlar = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && 
+				           (k.VizeNot.HasValue || k.FinalNot.HasValue || k.ButNot.HasValue || !string.IsNullOrEmpty(k.HarfNotu)))
+				.Include(k => k.DersProgrami)
+				.ToListAsync();
+
+			// Ders programı bilgilerini al (notlar için sıralama)
+			var tumNotlarDersProgramiIds = tumNotlar.Select(k => k.DersProgramiId).Distinct().ToList();
+			var tumNotlarDersProgramlari = await _context.DersProgramlari
+				.Where(d => tumNotlarDersProgramiIds.Contains(d.Id))
+				.ToListAsync();
+			var tumNotlarDersMap = tumNotlarDersProgramlari.ToDictionary(d => d.Id, d => d);
+
+			// Sıralama yap
+			tumNotlar = tumNotlar
+				.OrderByDescending(k => k.AkademikYil)
+				.ThenByDescending(k => k.Donem)
+				.ThenBy(k => tumNotlarDersMap.ContainsKey(k.DersProgramiId) ? tumNotlarDersMap[k.DersProgramiId].DersAdi : "")
+				.ToList();
+
+			// Transkript bilgilerini hesapla
+			var genelAGNO = CalculateAGNO(studentId);
+			var donemAGNOLari = CalculateDonemBazindaAGNO(studentId);
+
+			// Transkript kayıtları (tüm dönemler, harf notu olanlar)
+			var transkriptKayitlari = await _context.OgrenciDersKayitlari
+				.Where(k => k.StudentId == studentId && 
+				           !string.IsNullOrEmpty(k.HarfNotu) && 
+				           k.HarfNotu != "-" && 
+				           k.HarfNotu != "M" && 
+				           k.HarfNotu != "G")
+				.Include(k => k.DersProgrami)
+				.ToListAsync();
+
+			// Transkript için sıralama
+			var transkriptDersProgramiIds = transkriptKayitlari.Select(k => k.DersProgramiId).Distinct().ToList();
+			var transkriptDersProgramlari = await _context.DersProgramlari
+				.Where(d => transkriptDersProgramiIds.Contains(d.Id))
+				.ToListAsync();
+			var transkriptDersMap = transkriptDersProgramlari.ToDictionary(d => d.Id, d => d);
+
+			transkriptKayitlari = transkriptKayitlari
+				.OrderByDescending(k => k.AkademikYil)
+				.ThenByDescending(k => k.Donem)
+				.ThenBy(k => transkriptDersMap.ContainsKey(k.DersProgramiId) ? transkriptDersMap[k.DersProgramiId].DersAdi : "")
+				.ToList();
+
+			ViewBag.Ogrenci = ogrenci;
+			ViewBag.AktifDonemDersleri = aktifDonemDersleri;
+			ViewBag.DersProgramlari = dersProgramlari;
+			ViewBag.OgretmenDict = ogretmenDict;
+			ViewBag.TumNotlar = tumNotlar;
+			ViewBag.TumDersMap = tumNotlarDersMap;
+			ViewBag.GenelAGNO = genelAGNO;
+			ViewBag.DonemAGNOLari = donemAGNOLari;
+			ViewBag.TranskriptKayitlari = transkriptKayitlari;
+			ViewBag.TranskriptDersMap = transkriptDersMap;
+			ViewBag.AktifYil = aktifYil;
+			ViewBag.AktifDonem = aktifDonem;
+
+			return View();
+		}
+
+		// Öğrenci Not Güncelleme (Admin tarafından)
+		[HttpPost]
+		[ValidateAntiForgeryToken]
+		public async Task<IActionResult> OgrenciNotGuncelle(int kayitId, int? vizeNot, int? finalNot, int? butNot)
+		{
+			var kayit = await _context.OgrenciDersKayitlari
+				.Include(k => k.DersProgrami)
+				.FirstOrDefaultAsync(k => k.Id == kayitId);
+
+			if (kayit == null)
+			{
+				TempData["Error"] = "Ders kaydı bulunamadı.";
+				return RedirectToAction("Kullanicilar");
+			}
+
+			var ogrenci = await _userManager.FindByIdAsync(kayit.StudentId);
+			if (ogrenci == null)
+			{
+				TempData["Error"] = "Öğrenci bulunamadı.";
+				return RedirectToAction("Kullanicilar");
+			}
+
+			var admin = await _userManager.GetUserAsync(User);
+			var adminAdi = admin != null ? $"{admin.Ad} {admin.Soyad}" : "Admin";
+
+			// Eski değerleri kaydet (log için)
+			var eskiVizeNot = kayit.VizeNot;
+			var eskiFinalNot = kayit.FinalNot;
+			var eskiButNot = kayit.ButNot;
+			var dersAdi = kayit.DersProgrami?.DersAdi ?? "Bilinmeyen Ders";
+			var ogrenciAdi = $"{ogrenci.Ad} {ogrenci.Soyad}";
+
+			// Notları güncelle
+			if (vizeNot.HasValue)
+			{
+				kayit.VizeNot = vizeNot.Value >= 0 && vizeNot.Value <= 100 ? vizeNot.Value : null;
+			}
+			if (finalNot.HasValue)
+			{
+				kayit.FinalNot = finalNot.Value >= 0 && finalNot.Value <= 100 ? finalNot.Value : null;
+			}
+			if (butNot.HasValue)
+			{
+				kayit.ButNot = butNot.Value >= 0 && butNot.Value <= 100 ? butNot.Value : null;
+			}
+
+			// Ham notu yeniden hesapla
+			var finalNotuKullanilacak = kayit.ButNot.HasValue ? kayit.ButNot.Value : kayit.FinalNot;
+			if (kayit.VizeNot.HasValue && finalNotuKullanilacak.HasValue)
+			{
+				kayit.HamNot = (int)Math.Round(kayit.VizeNot.Value * 0.4 + finalNotuKullanilacak.Value * 0.6);
+			}
+			else if (finalNotuKullanilacak.HasValue)
+			{
+				kayit.HamNot = finalNotuKullanilacak.Value;
+			}
+			else if (kayit.VizeNot.HasValue)
+			{
+				kayit.HamNot = kayit.VizeNot.Value;
+			}
+
+			await _context.SaveChangesAsync();
+
+			// Log kaydı oluştur
+			var logMesaji = "";
+			if (eskiVizeNot != kayit.VizeNot)
+			{
+				logMesaji += $"Vize notu: {eskiVizeNot ?? 0} → {kayit.VizeNot ?? 0}. ";
+			}
+			if (eskiFinalNot != kayit.FinalNot)
+			{
+				logMesaji += $"Final notu: {eskiFinalNot ?? 0} → {kayit.FinalNot ?? 0}. ";
+			}
+			if (eskiButNot != kayit.ButNot)
+			{
+				logMesaji += $"Büt notu: {eskiButNot ?? 0} → {kayit.ButNot ?? 0}. ";
+			}
+
+			if (!string.IsNullOrEmpty(logMesaji))
+			{
+				// Log kaydını veritabanına ekle (mevcut audit tablosunu kullan)
+				try
+				{
+					await _context.Database.ExecuteSqlRawAsync(
+						"INSERT INTO OgrenciDersKayitlariAudit (KayitId, StudentId, DersProgramiId, IslemTipi, EskiVizeNot, YeniVizeNot, EskiFinalNot, YeniFinalNot, IslemTarihi, KullaniciAdi) " +
+						"VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, GETDATE(), {8})",
+						kayit.Id, kayit.StudentId, kayit.DersProgramiId, "UPDATE", eskiVizeNot, kayit.VizeNot, eskiFinalNot, kayit.FinalNot, $"{adminAdi} - {logMesaji.Trim()}");
+				}
+				catch (Exception)
+				{
+					// Log tablosu yoksa veya hata olursa sessizce devam et
+				}
+			}
+
+			TempData["Success"] = $"{ogrenciAdi} öğrencisinin {dersAdi} dersinin notları başarıyla güncellendi.";
+			return RedirectToAction("OgrenciDetay", new { studentId = kayit.StudentId });
 		}
 	}
 }

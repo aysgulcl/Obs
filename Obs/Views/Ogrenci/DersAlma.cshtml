@@ -7,6 +7,11 @@
 	var zorunluKredi = Model.ZorunluDersler?.Sum(d => d.Kredi) ?? 0;
 	var seciliDersIds = Model.SeciliDersIds?.ToHashSet() ?? new HashSet<int>(); // Tüm seçili dersler (zorunlu, seçmeli, üstten, alttan)
 	var ogretmenler = ViewBag.Ogretmenler as Dictionary<string, string> ?? new Dictionary<string, string>();
+	var sinifNumarasi = Model.Sinif == "1. Sınıf" ? 1 : Model.Sinif == "2. Sınıf" ? 2 : Model.Sinif == "3. Sınıf" ? 3 : 4;
+	// Sınıf tekrarı yapan öğrenci için FF dersleri zorunlu
+	var sinifTekrariFFDersleri = ViewBag.SinifTekrariFFDersleri as HashSet<int> ?? new HashSet<int>();
+	var sinifTekrariYuksekNotDersleri = ViewBag.SinifTekrariYuksekNotDersleri as HashSet<int> ?? new HashSet<int>();
+	var donemTekrarGerekli = ViewBag.DonemTekrarGerekli != null && (bool)ViewBag.DonemTekrarGerekli;
 }
 
 <div class="page-header">
@@ -24,7 +29,6 @@
 	{
 		var agno = (double)ViewBag.AGNO;
 		var agnoColor = agno >= 2.50 ? "#66ff99" : (agno >= 2.00 ? "#ffcc99" : "#ff6666");
-		var sinifNumarasi = Model.Sinif == "1. Sınıf" ? 1 : Model.Sinif == "2. Sınıf" ? 2 : Model.Sinif == "3. Sınıf" ? 3 : 4;
 		var usttenDersAlabilir = ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir;
 		<p style="margin-top: 10px;">
 			<strong>AGNO (Ağırlıklı Genel Not Ortalaması):</strong> 
@@ -66,10 +70,16 @@
 	<div class="alert alert-danger">@TempData["Error"]</div>
 }
 
-@if (TempData["Success"] != null)
+@* DEBUG: Logları göster (geliştirme için) *@
+@if (TempData["DebugLogs"] != null)
 {
-	<div class="alert alert-success">@TempData["Success"]</div>
+	<div class="alert alert-info alert-dismissible fade show" role="alert" style="background-color: #e7f3ff; border-color: #b3d9ff; margin-top: 20px;">
+		<strong>🔍 DEBUG LOGLARI:</strong>
+		<pre style="background-color: #f8f9fa; padding: 10px; border-radius: 5px; margin-top: 10px; font-size: 0.85rem; max-height: 400px; overflow-y: auto; white-space: pre-wrap; word-wrap: break-word;">@TempData["DebugLogs"]</pre>
+		<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+	</div>
 }
+
 
 @if (ViewBag.CaprazaKaldiMi != null && (bool)ViewBag.CaprazaKaldiMi)
 {
@@ -298,9 +308,28 @@ else
 			<div class="card-body">
 				@if (Model.ZorunluDersler.Any())
 				{
+					var usttenDersAlabilirInfo = ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir;
+					var zorunluDerslerTamamlandiInfo = ViewBag.ZorunluDerslerTamamlandi != null && (bool)ViewBag.ZorunluDerslerTamamlandi;
+					@if (usttenDersAlabilirInfo && !zorunluDerslerTamamlandiInfo)
+					{
+						<div class="alert alert-warning mb-3">
+							<strong>⚠️ Önemli:</strong> Üstten ders seçebilmek için önce aşağıdaki zorunlu derslerin <strong>TAMAMINI</strong> seçmelisiniz (kaydetmeye gerek yok). Zorunlu derslerin hepsini seçmeden üstten ders seçemezsiniz.
+						</div>
+					}
+					else
+					{
 					<div class="alert alert-info mb-3">
-						<strong>Bilgi:</strong> Aşağıdaki zorunlu derslerin tamamını seçmelisiniz.
+						<strong>Bilgi:</strong> 
+						@if (donemTekrarGerekli)
+						{
+							<text>Sınıf tekrarı yaptığınız için bir önceki sınıfın derslerini görüyorsunuz. <strong>FF ve DD aldığınız dersleri zorunlu olarak seçmelisiniz.</strong> Geçtiğiniz dersler (BA, BB, CB, CC, DC) opsiyoneldir - isterseniz tekrar alabilirsiniz, istemezseniz seçmeyebilirsiniz.</text>
+						}
+						else
+						{
+							<text>Aşağıdaki zorunlu derslerden istediğinizi seçebilirsiniz. Seçmediğiniz zorunlu dersler sonraki dönemlerde "alttan ders" olarak gösterilecektir.</text>
+						}
 					</div>
+					}
 					<table class="table table-striped">
 						<thead>
 							<tr>
@@ -313,9 +342,17 @@ else
 						<tbody>
 						@foreach (var ders in Model.ZorunluDersler)
 						{
+							// Mevcut kayıtlarda seçili olup olmadığını kontrol et
 							var zorunluSecili = seciliDersIds.Contains(ders.Id);
 							var kayitZamaniDisabled = ViewBag.KayitZamaniAktif == false ? "disabled" : "";
-							<tr>
+							// Sınıf tekrarı yapan öğrenci için FF dersleri zorunlu (öğrenci kendi seçecek)
+							var isFFDersi = donemTekrarGerekli && sinifTekrariFFDersleri.Contains(ders.Id);
+							var isYuksekNotDersi = donemTekrarGerekli && sinifTekrariYuksekNotDersleri.Contains(ders.Id);
+							// FF dersleri öğrenci kendi seçecek, otomatik seçili değil
+							var zorunluChecked = zorunluSecili ? "checked" : "";
+							var zorunluDisabled = kayitZamaniDisabled;
+							var rowClass = isFFDersi ? "table-danger" : "";
+							<tr class="@rowClass">
 								<td>
 									<div class="form-check">
 										<input class="form-check-input zorunlu-checkbox" 
@@ -324,9 +361,20 @@ else
 											   value="@ders.Id"
 											   data-kredi="@ders.Kredi"
 											   data-ders="@ders.DersAdi"
-											   @(zorunluSecili ? "checked" : "")
-											   @kayitZamaniDisabled />
-										<label class="form-check-label">@ders.DersAdi</label>
+											   @zorunluChecked
+											   @zorunluDisabled
+											   data-zorunlu="true" />
+										<label class="form-check-label">
+											@ders.DersAdi
+											@if (isFFDersi)
+											{
+												<span class="badge bg-danger ms-2">FF/DD - Zorunlu</span>
+											}
+											else if (isYuksekNotDersi)
+											{
+												<span class="badge bg-info ms-2">Opsiyonel (Geçtiğiniz ders - İsterseniz tekrar alabilirsiniz)</span>
+											}
+										</label>
 									</div>
 								</td>
 								<td>@ders.DersAdi</td>
@@ -352,10 +400,24 @@ else
 				@if (Model.SecmeliDersler.Any())
 				{
 					var secmeliDersGruplari = ViewBag.SecmeliDersGruplari as IEnumerable<dynamic> ?? new List<dynamic>();
-					var gruplanmamisSecmeliDersler = Model.SecmeliDersler.Where(d => !d.SecmeliGrupId.HasValue).ToList();
+					// Gruplanmamış seçmeli dersler: SecmeliGrupId'si olmayan ve grup adı olmayan dersler
+					// ÖNEMLİ: "Seçmeli Ders III", "Seçmeli Ders IV", "Üniversite Seçmeli Ders II" gibi isimler grup adlarıdır, seçilebilir dersler değil
+					var gruplanmamisSecmeliDersler = Model.SecmeliDersler
+						.Where(d => !d.SecmeliGrupId.HasValue && 
+						           !((d.DersAdi.Contains("Seçmeli Ders", StringComparison.OrdinalIgnoreCase) || 
+						              d.DersAdi.Contains("Üniversite Seçmeli", StringComparison.OrdinalIgnoreCase)) &&
+						             (d.DersAdi.Contains("III", StringComparison.OrdinalIgnoreCase) || 
+						              d.DersAdi.Contains("IV", StringComparison.OrdinalIgnoreCase) ||
+						              (d.DersAdi.Contains("II", StringComparison.OrdinalIgnoreCase) && !d.DersAdi.Contains("III", StringComparison.OrdinalIgnoreCase)) ||
+						              d.DersAdi.Contains("V", StringComparison.OrdinalIgnoreCase) ||
+						              d.DersAdi.Contains("VI", StringComparison.OrdinalIgnoreCase) ||
+						              d.DersAdi.Contains("VII", StringComparison.OrdinalIgnoreCase) ||
+						              d.DersAdi.Contains("VIII", StringComparison.OrdinalIgnoreCase))))
+						.ToList();
 					
 					@if (secmeliDersGruplari.Any())
 					{
+						var grupIndex = 0;
 						@foreach (var grup in secmeliDersGruplari)
 						{
 							var grupDersleri = grup.Dersler as List<Obs.Models.DersProgrami> ?? new List<Obs.Models.DersProgrami>();
@@ -378,8 +440,27 @@ else
 								var checked1 = seciliDersIds.Contains(ders1.Id) ? "checked" : "";
 								var checked2 = seciliDersIds.Contains(ders2.Id) ? "checked" : "";
 								
+								// Her grup için benzersiz bir name oluştur (sınıf, dönem ve grup ID'sini birleştir)
+								var uniqueGrupName = $"secmeliGrup_{Model.Sinif.Replace(" ", "_")}_{Model.Donem}_{grup.GrupId}_{grupIndex}";
+								
+								// Seçmeli ders grubu adını veritabanından al
+								// ÖNEMLİ: Grup adı artık ViewBag'de GrupAdi olarak saklanıyor
+								string secmeliDersGrubuAdi = grup.GrupAdi as string ?? ders1.DersAdi; // Grup adı varsa kullan, yoksa ders adını kullan
+								
+								// Öğrencinin bu gruptan daha önce aldığı dersin ismini bul
+								var ogrencininSecmeliDersIsimleri = ViewBag.OgrencininSecmeliDersIsimleri as Dictionary<int, string> ?? new Dictionary<int, string>();
+								var oncekiAlinanDers = ogrencininSecmeliDersIsimleri.ContainsKey(grup.GrupId) ? ogrencininSecmeliDersIsimleri[grup.GrupId] : null;
+								
 								<div class="mb-4 p-3" style="border: 2px solid #ff99cc; border-radius: 8px; background-color: #fff5f8;">
-									<h6 class="mb-3" style="color: #d63384;">Seçmeli Ders Grubu @grup.GrupId (Sadece birini seçebilirsiniz)</h6>
+									<h6 class="mb-3" style="color: #d63384;">
+										@secmeliDersGrubuAdi (Sadece birini seçebilirsiniz)
+										@if (!string.IsNullOrEmpty(oncekiAlinanDers))
+										{
+											<span style="font-size: 0.85rem; color: #666; font-weight: normal; margin-left: 10px;">
+												(Önceki: @oncekiAlinanDers)
+											</span>
+										}
+									</h6>
 									<table class="table table-hover">
 										<thead>
 											<tr>
@@ -387,8 +468,7 @@ else
 												<th style="width: 35%;">Ders</th>
 												<th style="width: 20%;">Öğretmen</th>
 												<th style="width: 10%;">Kredi</th>
-												<th style="width: 10%;">Kontenjan</th>
-												<th style="width: 20%;">Mevcut Kayıt</th>
+												<th style="width: 10%;">Durum</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -396,7 +476,7 @@ else
 												<td>
 													<input type="radio"
 														   class="form-check-input elective-radio"
-														   name="secmeliGrup@grup.GrupId"
+														   name="@uniqueGrupName"
 														   value="@ders1.Id"
 														   data-kredi="@ders1.Kredi"
 														   data-ders="@ders1.DersAdi"
@@ -413,16 +493,14 @@ else
 												</td>
 												<td>@(ogretmenler.ContainsKey(ders1.OgretmenId) ? ogretmenler[ders1.OgretmenId] : "Bilinmiyor")</td>
 												<td>@ders1.Kredi</td>
-												<td>@ders1.Kontenjan</td>
 												<td>
-													<strong>@mevcutKayit1</strong>
 													@if (kontenjanDolu1)
 													{
-														<span class="text-danger">(Dolu)</span>
+														<span class="badge bg-danger">Kontenjan Dolu</span>
 													}
 													else
 													{
-														<span class="text-muted">(@(ders1.Kontenjan - mevcutKayit1) boş)</span>
+														<span class="badge bg-info" title="Kontenjan: @mevcutKayit1 / @ders1.Kontenjan">@mevcutKayit1 / @ders1.Kontenjan</span>
 													}
 												</td>
 											</tr>
@@ -430,7 +508,7 @@ else
 												<td>
 													<input type="radio"
 														   class="form-check-input elective-radio"
-														   name="secmeliGrup@grup.GrupId"
+														   name="@uniqueGrupName"
 														   value="@ders2.Id"
 														   data-kredi="@ders2.Kredi"
 														   data-ders="@ders2.DersAdi"
@@ -447,22 +525,21 @@ else
 												</td>
 												<td>@(ogretmenler.ContainsKey(ders2.OgretmenId) ? ogretmenler[ders2.OgretmenId] : "Bilinmiyor")</td>
 												<td>@ders2.Kredi</td>
-												<td>@ders2.Kontenjan</td>
 												<td>
-													<strong>@mevcutKayit2</strong>
 													@if (kontenjanDolu2)
 													{
-														<span class="text-danger">(Dolu)</span>
+														<span class="badge bg-danger">Kontenjan Dolu</span>
 													}
 													else
 													{
-														<span class="text-muted">(@(ders2.Kontenjan - mevcutKayit2) boş)</span>
+														<span class="badge bg-info" title="Kontenjan: @mevcutKayit2 / @ders2.Kontenjan">@mevcutKayit2 / @ders2.Kontenjan</span>
 													}
 												</td>
 											</tr>
 										</tbody>
 									</table>
 								</div>
+								grupIndex++;
 							}
 						}
 					}
@@ -472,14 +549,13 @@ else
 					{
 						<table class="table table-hover">
 							<thead>
-								<tr>
-									<th>Seç</th>
-									<th>Ders</th>
-									<th>Öğretmen</th>
-									<th>Kredi</th>
-									<th>Kontenjan</th>
-									<th>Mevcut Kayıt</th>
-								</tr>
+											<tr>
+												<th>Seç</th>
+												<th>Ders</th>
+												<th>Öğretmen</th>
+												<th>Kredi</th>
+												<th>Durum</th>
+											</tr>
 							</thead>
 							<tbody>
 								@foreach (var ders in gruplanmamisSecmeliDersler)
@@ -512,16 +588,14 @@ else
 										</td>
 										<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
 										<td>@ders.Kredi</td>
-										<td>@ders.Kontenjan</td>
 										<td>
-											<strong>@mevcutKayit</strong>
 											@if (kontenjanDolu)
 											{
-												<span class="text-danger">(Dolu)</span>
+												<span class="badge bg-danger">Kontenjan Dolu</span>
 											}
 											else
 											{
-												<span class="text-muted">(@(ders.Kontenjan - mevcutKayit) boş)</span>
+												<span class="text-muted">-</span>
 											}
 										</td>
 									</tr>
@@ -548,14 +622,400 @@ else
 
 		@if (ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir && ViewBag.UsttenDersler != null && ((List<Obs.Models.DersProgrami>)ViewBag.UsttenDersler).Any())
 		{
-			<div class="card mb-4">
+			var zorunluDerslerTamamlandi = ViewBag.ZorunluDerslerTamamlandi != null && (bool)ViewBag.ZorunluDerslerTamamlandi;
+			// DİNAMİK KONTROL: Başlangıçta kilitli, JavaScript ile dinamik olarak açılacak
+			var usttenDerslerKilitli = true; // Başlangıçta her zaman kilitli, JavaScript kontrol edecek
+			var usttenDersler = (List<Obs.Models.DersProgrami>)ViewBag.UsttenDersler;
+			
+			// Üstten derslerdeki seçmeli ders gruplarını bul
+			// ÖNEMLİ: "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" zorunlu derslerdir, seçmeli değil!
+			var usttenSecmeliDersler = usttenDersler.Where(d => {
+				if (d.DersAdi != null && d.DersAdi.IndexOf("Seçmeli Tasarım", StringComparison.OrdinalIgnoreCase) >= 0)
+				{
+					return false; // "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" seçmeli ders değil
+				}
+				return d.IsSecmeli && d.SecmeliGrupId.HasValue;
+			}).ToList();
+			var usttenSecmeliGruplar = usttenSecmeliDersler
+				.GroupBy(d => d.SecmeliGrupId.Value)
+				.Where(g => g.Count() == 2) // Sadece 2 dersli gruplar
+				.ToList();
+			
+			// 4. sınıf Bahar seçmeli ders grupları için özel mantık
+			// Bu grup adları: "Seçmeli Ders VII", "Fakülte Teknik Seçmeli Ders", "Üniversite Seçmeli Ders IV"
+			var ustSinifNumarasi = sinifNumarasi + 1;
+			var ustten4SinifBaharSecmeliGruplar = new List<dynamic>();
+			if (ustSinifNumarasi == 4 && Model.Donem == 2)
+			{
+				// 4. sınıf Bahar seçmeli grup adlarını bul
+				var grupAdlari = new[] { "Seçmeli Ders VII", "Fakülte Teknik Seçmeli Ders", "Üniversite Seçmeli Ders IV" };
+				foreach (var grupAdi in grupAdlari)
+				{
+					// Bu grup adına sahip dersleri bul (grup adı olarak)
+					var grupAdiDersleri = usttenDersler.Where(d => 
+						d.DersAdi != null && 
+						d.DersAdi.Equals(grupAdi, StringComparison.OrdinalIgnoreCase) &&
+						d.IsSecmeli
+					).ToList();
+					
+					if (grupAdiDersleri.Any())
+					{
+						// Bu grup adının SecmeliGrupId'sini al
+						var grupId = grupAdiDersleri.First().SecmeliGrupId;
+						
+						// Bu grup ID'sine sahip gerçek dersleri bul (grup adı hariç)
+						var gercekDersler = usttenDersler.Where(d => 
+							d.IsSecmeli && 
+							d.SecmeliGrupId.HasValue && 
+							d.SecmeliGrupId.Value == grupId &&
+							!d.DersAdi.Equals(grupAdi, StringComparison.OrdinalIgnoreCase)
+						).ToList();
+						
+						if (gercekDersler.Any())
+						{
+							ustten4SinifBaharSecmeliGruplar.Add(new {
+								GrupAdi = grupAdi,
+								GrupId = grupId,
+								Dersler = gercekDersler
+							});
+						}
+					}
+				}
+			}
+			
+			// Üstten derslerdeki zorunlu dersler ve gruplanmamış seçmeli dersler
+			// ÖNEMLİ: "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" zorunlu derslerdir, seçmeli değil!
+			var usttenZorunluDersler = usttenDersler.Where(d => {
+				if (d.DersAdi != null && d.DersAdi.IndexOf("Seçmeli Tasarım", StringComparison.OrdinalIgnoreCase) >= 0)
+				{
+					return true; // "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" zorunlu derslerdir
+				}
+				return !d.IsSecmeli;
+			}).ToList();
+			var usttenGruplanmamisSecmeli = usttenDersler.Where(d => {
+				if (d.DersAdi != null && d.DersAdi.IndexOf("Seçmeli Tasarım", StringComparison.OrdinalIgnoreCase) >= 0)
+				{
+					return false; // "Seçmeli Tasarım I" ve "Seçmeli Tasarım II" seçmeli ders değil
+				}
+				// 4. sınıf Bahar seçmeli grup adlarını da hariç tut
+				if (ustSinifNumarasi == 4 && Model.Donem == 2)
+				{
+					var grupAdlari = new[] { "Seçmeli Ders VII", "Fakülte Teknik Seçmeli Ders", "Üniversite Seçmeli Ders IV" };
+					if (d.DersAdi != null && grupAdlari.Any(ga => d.DersAdi.Equals(ga, StringComparison.OrdinalIgnoreCase)))
+					{
+						return false; // Grup adları seçilebilir dersler değil
+					}
+				}
+				return d.IsSecmeli && !d.SecmeliGrupId.HasValue;
+			}).ToList();
+			
+			<div class="card mb-4" id="usttenDerslerCard" style="@(usttenDerslerKilitli ? "opacity: 0.5; pointer-events: none;" : "")">
 				<div class="card-header" style="background: linear-gradient(135deg, #66b3ff 0%, #99ccff 100%); color: white;">
-					<h5 class="mb-0">⬆️ Üstten Dersler (AGNO >= 2.5 - Maksimum 40 Kredi)</h5>
+					<h5 class="mb-0">⬆️ Üstten Dersler (AGNO >= 2.5 - Maksimum 45 Kredi)</h5>
 				</div>
 				<div class="card-body">
-					<div class="alert alert-info">
-						<strong>Bilgi:</strong> AGNO'nuz 2.50'nin üstünde olduğu için üstten ders alabilirsiniz. Üstten ders alırken toplam kredi 45'i geçemez (MADDE 15/1).
+					<div class="alert alert-warning" id="usttenDerslerUyariMesaji">
+						<strong>⚠️ Uyarı:</strong> Üstten ders seçimi yapabilmek için öncelikle kendi sınıfınızın <strong>TÜM zorunlu derslerini seçmelisiniz</strong>. Kaydetmeye gerek yok, sadece tüm zorunlu dersleri seçmeniz yeterli.
 					</div>
+					<div class="alert alert-info" id="usttenDerslerBilgiMesaji" style="display: none;">
+						<strong>Bilgi:</strong> AGNO'nuz 2.50'nin üstünde olduğu için üstten ders alabilirsiniz. Bir üst sınıfın o dönemindeki tüm derslerinden (zorunlu + seçmeli) istediğinizi seçebilirsiniz. Üstten ders alırken toplam kredi 45'i geçemez (MADDE 15/1).
+					</div>
+					
+					@* Üstten Zorunlu Dersler *@
+					@if (usttenZorunluDersler.Any())
+					{
+						<h6 class="mb-3" style="color: #0066cc; font-weight: 600;">📚 Zorunlu Dersler</h6>
+						<div class="table-responsive mb-4">
+							<table class="table table-hover">
+								<thead>
+									<tr>
+										<th>Seç</th>
+										<th>Ders</th>
+										<th>Öğretmen</th>
+										<th>Kredi</th>
+									</tr>
+								</thead>
+								<tbody>
+									@foreach (var ders in usttenZorunluDersler)
+									{
+										var usttenSecili = seciliDersIds.Contains(ders.Id);
+										var kayitZamaniDisabled = ViewBag.KayitZamaniAktif == false ? "disabled" : "";
+										var disabledAttr = usttenDerslerKilitli ? "disabled" : kayitZamaniDisabled;
+										<tr>
+											<td>
+												<input type="checkbox" name="selectedUsttenDersIds" value="@ders.Id" class="form-check-input ustten-checkbox" data-kredi="@ders.Kredi" @(usttenSecili ? "checked" : "") @disabledAttr data-ustten="true" />
+											</td>
+											<td>@ders.DersAdi</td>
+											<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
+											<td>@ders.Kredi</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					}
+					
+					@* Üstten Seçmeli Ders Grupları *@
+					@if (usttenSecmeliGruplar.Any())
+					{
+						<h6 class="mb-3" style="color: #cc0066; font-weight: 600;">🎯 Seçmeli Ders Grupları (Her gruptan sadece birini seçebilirsiniz)</h6>
+						@foreach (var grup in usttenSecmeliGruplar)
+						{
+							var grupDersleri = grup.ToList();
+							if (grupDersleri.Count == 2)
+							{
+								var ders1 = grupDersleri[0];
+								var ders2 = grupDersleri[1];
+								var kayitSayilari = ViewBag.SecmeliKayitSayilari as Dictionary<int, int> ?? new Dictionary<int, int>();
+								
+								var mevcutKayit1 = kayitSayilari.ContainsKey(ders1.Id) ? kayitSayilari[ders1.Id] : 0;
+								var mevcutKayit2 = kayitSayilari.ContainsKey(ders2.Id) ? kayitSayilari[ders2.Id] : 0;
+								
+								var kontenjanDolu1 = mevcutKayit1 >= ders1.Kontenjan;
+								var kontenjanDolu2 = mevcutKayit2 >= ders2.Kontenjan;
+								
+								var kayitZamaniDisabled = ViewBag.KayitZamaniAktif == false ? "disabled" : "";
+								var disabledAttr1 = (usttenDerslerKilitli || kontenjanDolu1 || ViewBag.KayitZamaniAktif == false) ? "disabled" : "";
+								var disabledAttr2 = (usttenDerslerKilitli || kontenjanDolu2 || ViewBag.KayitZamaniAktif == false) ? "disabled" : "";
+								
+								var checked1 = seciliDersIds.Contains(ders1.Id) ? "checked" : "";
+								var checked2 = seciliDersIds.Contains(ders2.Id) ? "checked" : "";
+								
+								// Üstten seçmeli ders grubu adını belirle (üst sınıfın mantığına göre)
+								// ÖNEMLİ: ustSinifNumarasi zaten yukarıda tanımlı (satır 646)
+								string usttenSecmeliDersGrubuAdi = ""; // Başlangıç değeri
+								var aktifDonem = Model.Donem;
+								
+								if (ustSinifNumarasi == 3)
+								{
+									if (aktifDonem == 1)
+									{
+										// 3. sınıf Güz: I, II, III
+										var secmeliDersNumarasi = grup.Key;
+										usttenSecmeliDersGrubuAdi = $"Seçmeli Ders {(secmeliDersNumarasi == 1 ? "I" : secmeliDersNumarasi == 2 ? "II" : secmeliDersNumarasi == 3 ? "III" : secmeliDersNumarasi.ToString())}";
+									}
+									else
+									{
+										// 3. sınıf Bahar: III, IV, Üniversite Seçmeli Ders II
+										if (grup.Key == 1)
+										{
+											usttenSecmeliDersGrubuAdi = "Seçmeli Ders III";
+										}
+										else if (grup.Key == 2)
+										{
+											usttenSecmeliDersGrubuAdi = "Seçmeli Ders IV";
+										}
+										else if (grup.Key == 3)
+										{
+											usttenSecmeliDersGrubuAdi = "Üniversite Seçmeli Ders II";
+										}
+										else
+										{
+											var secmeliDersNumarasi = grup.Key + 3;
+											usttenSecmeliDersGrubuAdi = $"Seçmeli Ders {(secmeliDersNumarasi == 4 ? "IV" : secmeliDersNumarasi == 5 ? "V" : secmeliDersNumarasi == 6 ? "VI" : secmeliDersNumarasi.ToString())}";
+										}
+									}
+								}
+								else if (ustSinifNumarasi == 4)
+								{
+									// 4. sınıf için: Veritabanından grup adını al (artık DersAdi grup adı olarak saklanıyor)
+									var ilkDers = grup.FirstOrDefault();
+									if (ilkDers != null)
+									{
+										usttenSecmeliDersGrubuAdi = ilkDers.DersAdi; // Veritabanında grup adı olarak saklanıyor
+									}
+									else
+									{
+										// Fallback: Eğer ders bulunamazsa varsayılan değer
+										usttenSecmeliDersGrubuAdi = $"Seçmeli Ders {grup.Key}";
+									}
+								}
+								else
+								{
+									// Diğer sınıflar için varsayılan
+									var secmeliDersNumarasi = grup.Key;
+									usttenSecmeliDersGrubuAdi = $"Seçmeli Ders {(secmeliDersNumarasi == 1 ? "I" : secmeliDersNumarasi == 2 ? "II" : secmeliDersNumarasi == 3 ? "III" : secmeliDersNumarasi == 4 ? "IV" : secmeliDersNumarasi == 5 ? "V" : secmeliDersNumarasi == 6 ? "VI" : secmeliDersNumarasi.ToString())}";
+								}
+								
+								// Öğrencinin bu üstten seçmeli ders grubundan daha önce aldığı dersin ismini bul
+								var ogrencininSecmeliDersIsimleriUstten = ViewBag.OgrencininSecmeliDersIsimleri as Dictionary<int, string> ?? new Dictionary<int, string>();
+								var usttenOncekiAlinanDers = ogrencininSecmeliDersIsimleriUstten.ContainsKey(grup.Key) ? ogrencininSecmeliDersIsimleriUstten[grup.Key] : null;
+								
+								<div class="mb-4 p-3" style="border: 2px solid #66b3ff; border-radius: 8px; background-color: #e6f3ff;">
+									<h6 class="mb-3" style="color: #0066cc;">
+										@usttenSecmeliDersGrubuAdi (Sadece birini seçebilirsiniz)
+										@if (!string.IsNullOrEmpty(usttenOncekiAlinanDers))
+										{
+											<span style="font-size: 0.85rem; color: #666; font-weight: normal; margin-left: 10px;">
+												(Önceki: @usttenOncekiAlinanDers)
+											</span>
+										}
+									</h6>
+									<table class="table table-hover">
+										<thead>
+											<tr>
+												<th style="width: 5%;">Seç</th>
+												<th style="width: 30%;">Ders</th>
+												<th style="width: 25%;">Öğretmen</th>
+												<th style="width: 10%;">Kredi</th>
+												<th style="width: 10%;">Durum</th>
+											</tr>
+										</thead>
+										<tbody>
+											<tr class="@(kontenjanDolu1 ? "table-secondary" : "")">
+												<td>
+													<input type="radio"
+														   class="form-check-input ustten-secmeli-radio"
+														   name="usttenSecmeliGrup@grup.Key"
+														   value="@ders1.Id"
+														   data-kredi="@ders1.Kredi"
+														   data-ders="@ders1.DersAdi"
+														   data-grup="@grup.Key"
+														   data-ustten="true"
+														   @checked1
+														   @disabledAttr1 />
+												</td>
+												<td>
+													@ders1.DersAdi
+													@if (kontenjanDolu1)
+													{
+														<span class="badge bg-danger ms-2" title="Bu ders için kontenjan dolmuştur.">Kontenjan Dolu</span>
+													}
+												</td>
+												<td>@(ogretmenler.ContainsKey(ders1.OgretmenId) ? ogretmenler[ders1.OgretmenId] : "Bilinmiyor")</td>
+												<td>@ders1.Kredi</td>
+												<td>
+													@if (kontenjanDolu1)
+													{
+														<span class="badge bg-danger">Kontenjan Dolu</span>
+													}
+													else
+													{
+														<span class="badge bg-info" title="Kontenjan: @mevcutKayit1 / @ders1.Kontenjan">@mevcutKayit1 / @ders1.Kontenjan</span>
+													}
+												</td>
+											</tr>
+											<tr class="@(kontenjanDolu2 ? "table-secondary" : "")">
+												<td>
+													<input type="radio"
+														   class="form-check-input ustten-secmeli-radio"
+														   name="usttenSecmeliGrup@grup.Key"
+														   value="@ders2.Id"
+														   data-kredi="@ders2.Kredi"
+														   data-ders="@ders2.DersAdi"
+														   data-grup="@grup.Key"
+														   data-ustten="true"
+														   @checked2
+														   @disabledAttr2 />
+												</td>
+												<td>
+													@ders2.DersAdi
+													@if (kontenjanDolu2)
+													{
+														<span class="badge bg-danger ms-2" title="Bu ders için kontenjan dolmuştur.">Kontenjan Dolu</span>
+													}
+												</td>
+												<td>@(ogretmenler.ContainsKey(ders2.OgretmenId) ? ogretmenler[ders2.OgretmenId] : "Bilinmiyor")</td>
+												<td>@ders2.Kredi</td>
+												<td>
+													@if (kontenjanDolu2)
+													{
+														<span class="badge bg-danger">Kontenjan Dolu</span>
+													}
+													else
+													{
+														<span class="badge bg-info" title="Kontenjan: @mevcutKayit2 / @ders2.Kontenjan">@mevcutKayit2 / @ders2.Kontenjan</span>
+													}
+												</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							}
+						}
+					}
+					
+					@* 4. Sınıf Bahar Seçmeli Ders Grupları *@
+					@if (ustten4SinifBaharSecmeliGruplar.Any())
+					{
+						<h6 class="mb-3" style="color: #cc0066; font-weight: 600;">🎯 Seçmeli Ders Grupları (Her gruptan sadece birini seçebilirsiniz)</h6>
+						@foreach (var grup in ustten4SinifBaharSecmeliGruplar)
+						{
+							var grupDersleri = grup.Dersler;
+							var kayitSayilari = ViewBag.SecmeliKayitSayilari as Dictionary<int, int> ?? new Dictionary<int, int>();
+							
+							<div class="card mb-3" style="border: 2px solid #cc0066;">
+								<div class="card-header" style="background: linear-gradient(135deg, #ff99cc 0%, #ffccf2 100%); color: #333;">
+									<h6 class="mb-0">@grup.GrupAdi (Sadece birini seçiniz)</h6>
+								</div>
+								<div class="card-body">
+									<div class="table-responsive">
+										<table class="table table-hover">
+											<thead>
+												<tr>
+													<th style="width: 10%;">Seç</th>
+													<th style="width: 50%;">Ders</th>
+													<th style="width: 25%;">Öğretmen</th>
+													<th style="width: 7%;">Kredi</th>
+													<th style="width: 8%;">Durum</th>
+												</tr>
+											</thead>
+											<tbody>
+												@foreach (var ders in grupDersleri)
+												{
+													var mevcutKayit = kayitSayilari.ContainsKey(ders.Id) ? kayitSayilari[ders.Id] : 0;
+													var kontenjanDolu = mevcutKayit >= ders.Kontenjan;
+													var kayitZamaniDisabled = ViewBag.KayitZamaniAktif == false ? "disabled" : "";
+													var disabledAttr = (usttenDerslerKilitli || kontenjanDolu || ViewBag.KayitZamaniAktif == false) ? "disabled" : "";
+													var checkedAttr = seciliDersIds.Contains(ders.Id) ? "checked" : "";
+													var rowClass = kontenjanDolu ? "table-secondary" : "";
+													
+													<tr class="@rowClass">
+														<td>
+															<input type="radio"
+																   class="form-check-input ustten-secmeli-radio"
+																   name="usttenSecmeliGrup@grup.GrupId"
+																   value="@ders.Id"
+																   data-kredi="@ders.Kredi"
+																   data-ders="@ders.DersAdi"
+																   data-grup="@grup.GrupId"
+																   data-ustten="true"
+																   @checkedAttr
+																   @disabledAttr />
+														</td>
+														<td>
+															@ders.DersAdi
+															@if (kontenjanDolu)
+															{
+																<span class="badge bg-danger ms-2" title="Bu ders için kontenjan dolmuştur.">Kontenjan Dolu</span>
+															}
+														</td>
+														<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
+														<td>@ders.Kredi</td>
+														<td>
+															@if (kontenjanDolu)
+															{
+																<span class="badge bg-danger">Kontenjan Dolu</span>
+															}
+															else
+															{
+																<span class="badge bg-info" title="Kontenjan: @mevcutKayit / @ders.Kontenjan">@mevcutKayit / @ders.Kontenjan</span>
+															}
+														</td>
+													</tr>
+												}
+											</tbody>
+										</table>
+									</div>
+								</div>
+							</div>
+						}
+					}
+					
+					@* Üstten Gruplanmamış Seçmeli Dersler *@
+					@if (usttenGruplanmamisSecmeli.Any())
+					{
+						<h6 class="mb-3" style="color: #cc0066; font-weight: 600;">📝 Diğer Seçmeli Dersler</h6>
 					<div class="table-responsive">
 						<table class="table table-hover">
 							<thead>
@@ -567,13 +1027,14 @@ else
 								</tr>
 							</thead>
 							<tbody>
-								@foreach (var ders in (List<Obs.Models.DersProgrami>)ViewBag.UsttenDersler)
+									@foreach (var ders in usttenGruplanmamisSecmeli)
 								{
 									var usttenSecili = seciliDersIds.Contains(ders.Id);
 									var kayitZamaniDisabled = ViewBag.KayitZamaniAktif == false ? "disabled" : "";
+									var disabledAttr = usttenDerslerKilitli ? "disabled" : kayitZamaniDisabled;
 									<tr>
 										<td>
-											<input type="checkbox" name="selectedUsttenDersIds" value="@ders.Id" class="form-check-input ustten-checkbox" data-kredi="@ders.Kredi" @(usttenSecili ? "checked" : "") @kayitZamaniDisabled />
+											<input type="checkbox" name="selectedUsttenDersIds" value="@ders.Id" class="form-check-input ustten-checkbox" data-kredi="@ders.Kredi" @(usttenSecili ? "checked" : "") @disabledAttr data-ustten="true" />
 										</td>
 										<td>@ders.DersAdi</td>
 										<td>@(ogretmenler.ContainsKey(ders.OgretmenId) ? ogretmenler[ders.OgretmenId] : "Bilinmiyor")</td>
@@ -583,6 +1044,7 @@ else
 							</tbody>
 						</table>
 					</div>
+					}
 				</div>
 			</div>
 		}
@@ -602,13 +1064,13 @@ else
 			{
 				<button type="button" class="btn btn-secondary" disabled>Bölüm ve Sınıf Bilgisi Gerekli</button>
 			}
-			else if (ViewBag.KayitZamaniAktif == false)
+			else if (ViewBag.KayitZamaniAktif != null && ViewBag.KayitZamaniAktif == false)
 			{
 				<button type="button" class="btn btn-secondary" disabled>Ders Kayıt Zamanı Dışında</button>
 			}
 			else
 			{
-				<button type="submit" class="btn btn-pink">Kaydı Kaydet</button>
+				<button type="submit" class="btn btn-pink" id="kaydetButonu">Kaydı Kaydet</button>
 			}
 		</div>
 	</form>
@@ -636,7 +1098,13 @@ else
 		// Kayıt zamanı kontrolü - zorunlu dersler için görsel değişikliği engelle
 		var kayitZamaniAktif = @(ViewBag.KayitZamaniAktif == true ? "true" : "false");
 		
+		// Tüm input'ları bir kez tanımla
 		const zorunluInputs = document.querySelectorAll('.zorunlu-checkbox');
+		const electiveInputs = document.querySelectorAll('.elective-checkbox');
+		const electiveRadios = document.querySelectorAll('.elective-radio');
+		const usttenInputs = document.querySelectorAll('.ustten-checkbox');
+		const usttenSecmeliRadios = document.querySelectorAll('.ustten-secmeli-radio');
+		const alttanInputs = document.querySelectorAll('.alttan-checkbox');
 		
 		// Kayıt zamanı dışındayken zorunlu ders checkbox'larının görsel değişikliğini engelle
 		if (!kayitZamaniAktif) {
@@ -660,12 +1128,11 @@ else
 			});
 		}
 		
-		const electiveInputs = document.querySelectorAll('.elective-checkbox');
-		const electiveRadios = document.querySelectorAll('.elective-radio');
-		const usttenInputs = document.querySelectorAll('.ustten-checkbox');
-		const alttanInputs = document.querySelectorAll('.alttan-checkbox');
+		console.log('=== SAYFA YÜKLENDİ ===');
+		console.log('Zorunlu dersler sayısı:', zorunluInputs.length);
+		console.log('Üstten dersler sayısı:', usttenInputs.length);
 		
-		// Radio button'ları form submit'te selectedDersIds'e ekle
+		// Radio button'ları ve alttan ders checkbox'larını form submit'te ekle
 		document.getElementById('dersAlmaForm').addEventListener('submit', function(e) {
 			// Tüm seçili radio button'ları bul ve hidden input olarak ekle
 			electiveRadios.forEach(function(radio) {
@@ -677,6 +1144,18 @@ else
 					this.appendChild(hiddenInput);
 				}
 			}, this);
+			
+			// ÖNEMLİ: Seçili alttan ders checkbox'larını hidden input olarak ekle
+			// Çünkü disabled checkbox'lar form submit edilirken gönderilmiyor
+			alttanInputs.forEach(function(cb) {
+				if (cb.checked) {
+					var hiddenInput = document.createElement('input');
+					hiddenInput.type = 'hidden';
+					hiddenInput.name = 'selectedAlttanDersIds';
+					hiddenInput.value = cb.value;
+					this.appendChild(hiddenInput);
+				}
+			}, this);
 		});
 		const creditLabel = document.getElementById('selected-credit');
 		const electiveLabel = document.getElementById('selected-electives');
@@ -684,13 +1163,16 @@ else
 		const requiredElectivesEl = document.getElementById('required-electives');
 		const requiredElectives = requiredElectivesEl ? parseInt(requiredElectivesEl.innerText) : 0;
 		const usttenDersAlabilir = @(ViewBag.UsttenDersAlabilir != null && (bool)ViewBag.UsttenDersAlabilir ? "true" : "false");
+		const zorunluDerslerTamamlandi = @(ViewBag.ZorunluDerslerTamamlandi != null && (bool)ViewBag.ZorunluDerslerTamamlandi ? "true" : "false");
 		
 		// Maksimum kredi limiti: Üstten ders alamayanlar için 40, alabilenler için 45
 		const maxKredi = usttenDersAlabilir ? 45 : 40;
 
-		// Ders seçim sırası: 1) FF dersleri, 2) Zorunlu dersler, 3) Seçmeli dersler (kalan krediyle)
-		// ÖNEMLİ: FF dersleri (alttan dersler) her zaman seçilebilir olmalı
-		const aktifDonem = @Model.Donem; // 1 = Güz, 2 = Bahar
+		// KURAL 1 - ALTTAN DERS KURALI
+		// EĞER: Öğrencinin en az 1 adet alttan dersi varsa
+		// O ZAMAN: Öğrenci zorunlu ders seçemez VE seçmeli ders seçemez
+		// İSTİSNA: YOK
+		// AÇIKLAMA: Alttan derslerin TAMAMI seçilmeden zorunlu ve seçmeli ders seçimi ENGELLENİR
 		function checkAlttanDersler() {
 			// FF dersleri (alttan dersler) her zaman aktif olmalı - hiçbir zaman bloklanmamalı
 			alttanInputs.forEach(cb => {
@@ -698,47 +1180,88 @@ else
 				cb.title = '';
 			});
 			
-			// Sadece Güz döneminde (Donem == 1) FF dersleri kontrolü yap
-			if (aktifDonem !== 1) {
-				// Bahar döneminde FF kontrolü yok, tüm zorunlu ve seçmeli dersler aktif
-				zorunluInputs.forEach(cb => {
-					cb.disabled = false;
-					cb.title = '';
-				});
-				electiveInputs.forEach(cb => {
-					cb.disabled = false;
-					cb.title = '';
-				});
-				return;
-			}
-			
-			// Güz döneminde: FF dersleri seçilmeden zorunlu ve seçmeli dersler seçilemez
-			const alttanSecili = Array.from(alttanInputs).some(cb => cb.checked);
+			// KURAL 1: Eğer öğrencinin en az 1 adet alttan dersi varsa, TÜMÜ seçilene kadar zorunlu ve seçmeli ders seçilemez
 			const alttanVarMi = alttanInputs.length > 0;
+			const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+			const tumAlttanDerslerSecildi = alttanVarMi && alttanSeciliSayisi === alttanInputs.length;
 			
-			// Eğer FF dersi varsa ve hiçbiri seçilmemişse, zorunlu ve seçmeli dersleri blokla
-			if (alttanVarMi && !alttanSecili) {
-				// FF dersleri seçilmeden zorunlu dersler seçilemez
+			console.log('=== checkAlttanDersler() ÇAĞRILDI ===');
+			console.log('Alttan ders var mı?', alttanVarMi);
+			console.log('Alttan ders sayısı:', alttanInputs.length);
+			console.log('Seçili alttan ders sayısı:', alttanSeciliSayisi);
+			console.log('Tüm alttan dersler seçildi mi?', tumAlttanDerslerSecildi);
+			
+			// Eğer FF dersi varsa ve TAMAMI seçilmemişse, zorunlu ve seçmeli dersleri blokla
+			if (alttanVarMi && !tumAlttanDerslerSecildi) {
+				// KURAL 1: FF derslerin TAMAMI seçilmeden zorunlu dersler seçilemez
 				zorunluInputs.forEach(cb => {
 					cb.disabled = true;
-					cb.title = 'Önce alttan derslerinizi (FF) seçmelisiniz! Sonra zorunlu derslerinizi seçebilirsiniz.';
+					cb.checked = false; // Seçili olsa bile seçimi kaldır
+					cb.style.cursor = 'not-allowed';
+					cb.style.opacity = '0.5';
+					cb.title = 'Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçebilirsiniz.';
 				});
-				// FF dersleri seçilmeden seçmeli dersler de seçilemez
+				// FF derslerin TAMAMI seçilmeden seçmeli dersler de seçilemez
 				electiveInputs.forEach(cb => {
 					cb.disabled = true;
-					cb.title = 'Önce alttan derslerinizi (FF) seçmelisiniz! Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.';
+					cb.checked = false; // Seçili olsa bile seçimi kaldır
+					cb.style.cursor = 'not-allowed';
+					cb.style.opacity = '0.5';
+					cb.title = 'Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.';
 				});
+				// Radio button'lar için de aynı şeyi yap
+				electiveRadios.forEach(radio => {
+					radio.disabled = true;
+					radio.checked = false; // Seçili olsa bile seçimi kaldır
+					radio.style.cursor = 'not-allowed';
+					radio.style.opacity = '0.5';
+					radio.title = 'Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.';
+				});
+				console.log('❌ Alttan dersler eksik - Zorunlu ve seçmeli dersler KAPALI');
 			} else {
-				// FF dersleri seçilmişse veya FF dersi yoksa, zorunlu dersleri aktif et
+				// FF derslerin TAMAMI seçilmişse veya FF dersi yoksa, zorunlu ve seçmeli dersleri aktif et
 				zorunluInputs.forEach(cb => {
-					cb.disabled = false;
-					cb.title = '';
+					// Sadece FF kontrolü geçildiyse aktif et (diğer kontroller - kredi, zorunlu ders - başka yerlerde yapılacak)
+					if (cb.disabled && cb.title && cb.title.includes('alttan')) {
+						cb.disabled = false;
+						cb.style.cursor = 'pointer';
+						cb.style.opacity = '1';
+						cb.title = '';
+					} else if (!cb.disabled) {
+						// Zaten aktifse, sadece stil güncelle
+						cb.style.cursor = 'pointer';
+						cb.style.opacity = '1';
+					}
 				});
 				// Seçmeli dersler de aktif (kalan krediyle seçilebilir)
 				electiveInputs.forEach(cb => {
-					cb.disabled = false;
-					cb.title = '';
+					if (cb.disabled && cb.title && cb.title.includes('alttan')) {
+						cb.disabled = false;
+						cb.style.cursor = 'pointer';
+						cb.style.opacity = '1';
+						cb.title = '';
+					} else if (!cb.disabled) {
+						cb.style.cursor = 'pointer';
+						cb.style.opacity = '1';
+					}
 				});
+				// Radio button'lar için de aynı şeyi yap
+				electiveRadios.forEach(radio => {
+					if (radio.disabled && radio.title && radio.title.includes('alttan')) {
+						radio.disabled = false;
+						radio.style.cursor = 'pointer';
+						radio.style.opacity = '1';
+						radio.title = '';
+					} else if (!radio.disabled) {
+						radio.style.cursor = 'pointer';
+						radio.style.opacity = '1';
+					}
+				});
+				if (tumAlttanDerslerSecildi) {
+					console.log('✅ Tüm alttan dersler seçildi - Zorunlu ve seçmeli dersler AÇIK');
+				} else {
+					console.log('ℹ️ Alttan ders yok - Zorunlu ve seçmeli dersler AÇIK');
+				}
 			}
 		}
 
@@ -746,17 +1269,24 @@ else
 			let totalCredit = 0;
 			let electiveCount = 0;
 
+			// DEBUG: Zorunlu dersler kontrolü
+			console.log('=== updateInfo() ÇAĞRILDI ===');
+			console.log('Zorunlu dersler sayısı:', zorunluInputs.length);
+			
 			// Zorunlu dersler
 			zorunluInputs.forEach(cb => {
 				if (cb.checked) {
-					totalCredit += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					totalCredit += kredi;
+					console.log('Zorunlu ders seçili:', cb.dataset.ders || cb.value, 'Kredi:', kredi, 'Toplam:', totalCredit);
 				}
 			});
 
 			// Seçmeli dersler (checkbox)
 			electiveInputs.forEach(cb => {
 				if (cb.checked) {
-					totalCredit += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					totalCredit += kredi;
 					electiveCount += 1;
 				}
 			});
@@ -764,22 +1294,40 @@ else
 			// Seçmeli dersler (radio button)
 			electiveRadios.forEach(radio => {
 				if (radio.checked) {
-					totalCredit += parseInt(radio.dataset.kredi);
+					const kredi = parseInt(radio.dataset.kredi) || 0;
+					totalCredit += kredi;
 					electiveCount += 1;
 				}
 			});
 
-			// Üstten dersler
+			// Üstten dersler (checkbox'lar)
+			let usttenToplamKredi = 0;
 			usttenInputs.forEach(cb => {
 				if (cb.checked) {
-					totalCredit += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					usttenToplamKredi += kredi;
+					totalCredit += kredi;
+					console.log('Üstten ders seçili:', cb.dataset.ders || cb.value, 'Kredi:', kredi, 'Toplam:', totalCredit);
 				}
 			});
+			
+			// Üstten seçmeli dersler (radio button'lar)
+			usttenSecmeliRadios.forEach(radio => {
+				if (radio.checked) {
+					const kredi = parseInt(radio.dataset.kredi) || 0;
+					usttenToplamKredi += kredi;
+					totalCredit += kredi;
+					console.log('Üstten seçmeli ders seçili:', radio.dataset.ders || radio.value, 'Kredi:', kredi);
+				}
+			});
+			
+			console.log('Üstten dersler toplam kredi:', usttenToplamKredi);
 
 			// Alttan dersler
 			alttanInputs.forEach(cb => {
 				if (cb.checked) {
-					totalCredit += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					totalCredit += kredi;
 				}
 			});
 
@@ -789,14 +1337,14 @@ else
 			let normalDerslerKredi = 0;
 			zorunluInputs.forEach(cb => {
 				if (cb.checked) {
-					const kredi = parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
 					normalDerslerKredi += kredi;
 					zorunluKredi += kredi;
 				}
 			});
 			electiveInputs.forEach(cb => {
 				if (cb.checked) {
-					const kredi = parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
 					normalDerslerKredi += kredi;
 					secmeliKredi += kredi;
 				}
@@ -804,7 +1352,7 @@ else
 			
 			electiveRadios.forEach(radio => {
 				if (radio.checked) {
-					const kredi = parseInt(radio.dataset.kredi);
+					const kredi = parseInt(radio.dataset.kredi) || 0;
 					normalDerslerKredi += kredi;
 					secmeliKredi += kredi;
 				}
@@ -814,13 +1362,23 @@ else
 			let alttanKredi = 0;
 			alttanInputs.forEach(cb => {
 				if (cb.checked) {
-					alttanKredi += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					alttanKredi += kredi;
 				}
 			});
 			let usttenKredi = 0;
 			usttenInputs.forEach(cb => {
 				if (cb.checked) {
-					usttenKredi += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					usttenKredi += kredi;
+				}
+			});
+			
+			// Üstten seçmeli dersler (radio button'lar)
+			usttenSecmeliRadios.forEach(radio => {
+				if (radio.checked) {
+					const kredi = parseInt(radio.dataset.kredi) || 0;
+					usttenKredi += kredi;
 				}
 			});
 			
@@ -848,19 +1406,32 @@ else
 				}
 			}
 			
+			// DEBUG: Toplam kredi hesaplaması
+			console.log('Toplam Kredi:', totalCredit);
+			console.log('Zorunlu Kredi:', zorunluKredi);
+			console.log('Seçmeli Kredi:', secmeliKredi);
+			console.log('Alttan Kredi:', alttanKredi);
+			console.log('Üstten Kredi:', usttenKredi);
+			console.log('creditLabel:', creditLabel);
+			
 			// Kredi gösterimi
-			if (krediLimitAsildi) {
-				creditLabel.style.color = 'red';
-				creditLabel.style.fontWeight = 'bold';
-				creditLabel.innerText = totalCredit + ' (Max ' + maxKredi + '!)';
-			} else if (krediKontroluGecersiz) {
-				creditLabel.style.color = 'orange';
-				creditLabel.style.fontWeight = 'bold';
-				creditLabel.innerText = totalCredit + krediMesaji;
+			if (creditLabel) {
+				if (krediLimitAsildi) {
+					creditLabel.style.color = 'red';
+					creditLabel.style.fontWeight = 'bold';
+					creditLabel.innerText = totalCredit + ' (Max ' + maxKredi + '!)';
+				} else if (krediKontroluGecersiz) {
+					creditLabel.style.color = 'orange';
+					creditLabel.style.fontWeight = 'bold';
+					creditLabel.innerText = totalCredit + krediMesaji;
+				} else {
+					creditLabel.style.color = '';
+					creditLabel.style.fontWeight = '';
+					creditLabel.innerText = totalCredit;
+				}
+				console.log('creditLabel.innerText güncellendi:', creditLabel.innerText);
 			} else {
-				creditLabel.style.color = '';
-				creditLabel.style.fontWeight = '';
-				creditLabel.innerText = totalCredit;
+				console.error('creditLabel bulunamadı!');
 			}
 
 			// Seçmeli ders sayısı
@@ -871,66 +1442,989 @@ else
 			// FF dersleri kontrolü
 			checkAlttanDersler();
 
+			// ÖNEMLİ: Alttan ders kontrolü - eğer alttan derslerin tamamı seçilmemişse, zorunlu ve seçmeli dersleri disable et
+			const alttanVarMi = alttanInputs.length > 0;
+			const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+			const tumAlttanDerslerSecildi = alttanVarMi && alttanSeciliSayisi === alttanInputs.length;
+			
 			// Kredi limiti aşıldıysa, seçilmemiş checkbox'ları disable et
 			const tumCheckboxlar = [...zorunluInputs, ...electiveInputs, ...usttenInputs, ...alttanInputs];
 			tumCheckboxlar.forEach(cb => {
+				// ÜSTTEN DERSLER İÇİN: Burada hiçbir şey yapma, sadece checkZorunluDersler() kontrol etsin
+				// Üstten derslerin disabled durumu SADECE checkZorunluDersler() tarafından yönetilmeli
+				if (cb.classList.contains('ustten-checkbox') || cb.dataset.ustten === 'true') {
+					return; // Üstten dersler için hiçbir şey yapma, checkZorunluDersler() kontrol edecek
+				}
+				
+				// ALTTAN DERSLER: Her zaman aktif olmalı
+				if (cb.classList.contains('alttan-checkbox')) {
+					return; // Alttan dersler için hiçbir şey yapma
+				}
+				
+				// ÖNEMLİ: Alttan ders kontrolü - eğer alttan derslerin tamamı seçilmemişse, zorunlu ve seçmeli dersleri disable et
+				if (alttanVarMi && !tumAlttanDerslerSecildi) {
+					// Zorunlu veya seçmeli ders ise, alttan ders kontrolü nedeniyle disable et
+					if (cb.classList.contains('zorunlu-checkbox') || cb.classList.contains('elective-checkbox')) {
+						cb.disabled = true;
+						cb.checked = false; // Seçiliyse kaldır
+						cb.style.cursor = 'not-allowed';
+						cb.style.opacity = '0.5';
+						if (cb.classList.contains('zorunlu-checkbox')) {
+							cb.title = 'Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçebilirsiniz.';
+						} else {
+							cb.title = 'Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.';
+						}
+						return; // Alttan ders kontrolü geçilmediyse, kredi kontrolü yapma
+					}
+				}
+				
 				// FF ders kontrolü zaten yapıldı, sadece kredi kontrolü yap
-				if (cb.classList.contains('zorunlu-checkbox') && cb.disabled && cb.title.includes('alttan')) {
+				if (cb.classList.contains('zorunlu-checkbox') && cb.disabled && cb.title && cb.title.includes('alttan')) {
+					// FF ders kontrolü nedeniyle disable edilmişse, dokunma
+					return;
+				}
+				
+				if (cb.classList.contains('elective-checkbox') && cb.disabled && cb.title && cb.title.includes('alttan')) {
 					// FF ders kontrolü nedeniyle disable edilmişse, dokunma
 					return;
 				}
 				
 				if (!cb.checked) {
-					const kredi = parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
 					if (krediLimitAsildi || (totalCredit + kredi > maxKredi)) {
 						cb.disabled = true;
 						cb.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
 					} else {
-						cb.disabled = false;
-						if (!cb.title.includes('alttan')) {
-							cb.title = '';
+						// Sadece alttan ders kontrolü geçildiyse enable et
+						if (!(alttanVarMi && !tumAlttanDerslerSecildi)) {
+							cb.disabled = false;
+							if (!cb.title || !cb.title.includes('alttan')) {
+								cb.title = '';
+							}
 						}
 					}
 				} else {
-					cb.disabled = false;
-					if (!cb.title.includes('alttan')) {
-						cb.title = '';
+					// Sadece alttan ders kontrolü geçildiyse enable et
+					if (!(alttanVarMi && !tumAlttanDerslerSecildi)) {
+						cb.disabled = false;
+						if (!cb.title || !cb.title.includes('alttan')) {
+							cb.title = '';
+						}
 					}
 				}
 			});
+			
+			// Radio button'lar için de aynı kontrolü yap
+			[...electiveRadios, ...usttenSecmeliRadios].forEach(radio => {
+				// ÜSTTEN SEÇMELİ DERSLER: checkZorunluDersler() kontrol edecek
+				if (radio.classList.contains('ustten-secmeli-radio')) {
+					return;
+				}
+				
+				// ÖNEMLİ: Alttan ders kontrolü - eğer alttan derslerin tamamı seçilmemişse, seçmeli dersleri disable et
+				if (alttanVarMi && !tumAlttanDerslerSecildi) {
+					if (radio.classList.contains('elective-radio')) {
+						radio.disabled = true;
+						radio.checked = false; // Seçiliyse kaldır
+						radio.style.cursor = 'not-allowed';
+						radio.style.opacity = '0.5';
+						radio.title = 'Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.';
+						return; // Alttan ders kontrolü geçilmediyse, kredi kontrolü yapma
+					}
+				}
+				
+				// FF ders kontrolü zaten yapıldı, sadece kredi kontrolü yap
+				if (radio.disabled && radio.title && radio.title.includes('alttan')) {
+					// FF ders kontrolü nedeniyle disable edilmişse, dokunma
+					return;
+				}
+				
+				if (!radio.checked) {
+					const kredi = parseInt(radio.dataset.kredi) || 0;
+					if (krediLimitAsildi || (totalCredit + kredi > maxKredi)) {
+						radio.disabled = true;
+						radio.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
+					} else {
+						// Sadece alttan ders kontrolü geçildiyse enable et
+						if (!(alttanVarMi && !tumAlttanDerslerSecildi)) {
+							radio.disabled = false;
+							if (!radio.title || !radio.title.includes('alttan')) {
+								radio.title = '';
+							}
+						}
+					}
+				} else {
+					// Sadece alttan ders kontrolü geçildiyse enable et
+					if (!(alttanVarMi && !tumAlttanDerslerSecildi)) {
+						radio.disabled = false;
+						if (!radio.title || !radio.title.includes('alttan')) {
+							radio.title = '';
+						}
+					}
+				}
+			});
+			
+			// Zorunlu ders kontrolü - ÜSTTEN DERSLER İÇİN (kredi kontrolünden sonra)
+			// ÖNEMLİ: Bu kontrol updateInfo() sonunda yapılmalı ki zorunlu ders kontrolü her zaman geçerli olsun
+			checkZorunluDersler();
 		}
+
+		// KURAL 2 - ÜSTTEN DERS KURALI
+		// EĞER: Öğrenci üstten ders seçmek istiyorsa
+		// O ZAMAN: Öğrencinin tüm zorunlu dersleri seçilmiş OLMALI
+		// İSTİSNA: YOK
+		// AÇIKLAMA: Zorunlu derslerden en az biri seçili değilse üstten ders seçimi ENGELLENİR
+		// ÖNEMLİ: Üstten ders alabilen öğrenci, önce zorunlu dersleri seçmek ZORUNDA
+		// Sonra kalan kredisiyle üstten ders seçebilir
+		function checkZorunluDersler() {
+			console.log('=== checkZorunluDersler() ÇAĞRILDI ===');
+			// ÖNEMLİ: Tüm zorunlu checkbox'ları kontrol et (data-zorunlu="true" olanlar)
+			const zorunluDersler = Array.from(zorunluInputs).filter(cb => {
+				// data-zorunlu="true" olanları veya zorunlu-checkbox class'ına sahip olanları al
+				return cb.dataset.zorunlu === 'true' || cb.classList.contains('zorunlu-checkbox');
+			});
+			const secilenZorunluDersler = zorunluDersler.filter(cb => cb.checked);
+			const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+			
+			// Mevcut toplam krediyi hesapla (tüm seçili dersler)
+			let totalCredit = 0;
+			zorunluInputs.forEach(z => { if (z.checked) totalCredit += parseInt(z.dataset.kredi) || 0; });
+			electiveInputs.forEach(e => { if (e.checked) totalCredit += parseInt(e.dataset.kredi) || 0; });
+			electiveRadios.forEach(r => { if (r.checked) totalCredit += parseInt(r.dataset.kredi) || 0; });
+			alttanInputs.forEach(a => { if (a.checked) totalCredit += parseInt(a.dataset.kredi) || 0; });
+			usttenInputs.forEach(u => { if (u.checked) totalCredit += parseInt(u.dataset.kredi) || 0; });
+			usttenSecmeliRadios.forEach(r => { if (r.checked) totalCredit += parseInt(r.dataset.kredi) || 0; });
+			
+			console.log('Zorunlu dersler toplam:', zorunluDersler.length);
+			console.log('Seçili zorunlu dersler:', secilenZorunluDersler.length);
+			console.log('Tüm zorunlu dersler seçildi mi?', tumZorunluDerslerSecildi);
+			zorunluDersler.forEach(cb => {
+				console.log('  - Ders:', cb.dataset.ders || cb.value, 'Seçili:', cb.checked);
+			});
+			
+			const maxKredi = 45; // Üstten dersler için max 45 kredi
+			
+			// Üstten dersleri aktif/disable et
+			console.log('Üstten dersler sayısı:', usttenInputs.length);
+			console.log('Üstten seçmeli dersler sayısı:', usttenSecmeliRadios.length);
+			console.log('Zorunlu dersler toplam:', zorunluDersler.length);
+			console.log('Seçili zorunlu dersler:', secilenZorunluDersler.length);
+			
+			// ÖNEMLİ: Eğer zorunlu dersler varsa, tümü seçilene kadar üstten dersler disabled olmalı
+			// Eğer zorunlu ders yoksa, üstten dersler direkt aktif olabilir
+			const zorunluDersVarMi = zorunluDersler.length > 0;
+			
+			usttenInputs.forEach(cb => {
+				const kredi = parseInt(cb.dataset.kredi) || 0;
+				// Eğer bu ders zaten seçiliyse, kredisini çıkar (çünkü tekrar ekleyeceğiz)
+				const mevcutKredi = cb.checked ? (totalCredit - kredi) : totalCredit;
+				const yeniToplamKredi = mevcutKredi + kredi;
+				const krediLimitAsildi = yeniToplamKredi > maxKredi;
+				
+				console.log('Üstten ders:', cb.dataset.ders || cb.value, 
+					'Zorunlu ders var mı:', zorunluDersVarMi,
+					'Tüm zorunlu seçildi:', tumZorunluDerslerSecildi,
+					'Kredi limiti aşıldı:', krediLimitAsildi,
+					'Mevcut kredi:', mevcutKredi,
+					'Yeni toplam:', yeniToplamKredi,
+					'Max kredi:', maxKredi);
+				
+				// KURAL 2: Zorunlu dersler varsa, tümü seçilene kadar üstten dersler disabled
+				// DİNAMİK KONTROL: Sadece checkbox seçimlerini kontrol et, kaydet butonuna gerek yok
+				if (zorunluDersVarMi && !tumZorunluDerslerSecildi) {
+					// Zorunlu dersler seçilmediyse disable et ve tıklamayı engelle
+					cb.disabled = true;
+					cb.checked = false; // Seçiliyse kaldır
+					cb.style.cursor = 'not-allowed';
+					cb.style.opacity = '0.5';
+					cb.title = 'Önce tüm zorunlu dersleri seçmelisiniz';
+					console.log('  -> Üstten ders DISABLE EDİLDİ (zorunlu dersler eksik):', cb.dataset.ders || cb.value);
+				} else if (tumZorunluDerslerSecildi && !krediLimitAsildi) {
+					// Tüm zorunlu dersler seçildi VE kredi limiti aşılmadıysa aktif et
+					cb.disabled = false;
+					cb.style.cursor = 'pointer';
+					cb.style.opacity = '1';
+					cb.title = '';
+					console.log('  -> Üstten ders AKTİF EDİLDİ:', cb.dataset.ders || cb.value);
+				} else if (krediLimitAsildi) {
+					// Kredi limiti aşıldıysa disable et
+					cb.disabled = true;
+					cb.style.cursor = 'not-allowed';
+					cb.style.opacity = '0.5';
+					cb.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
+					console.log('  -> Üstten ders DISABLE EDİLDİ (kredi limiti aşıldı):', cb.dataset.ders || cb.value);
+				} else if (!zorunluDersVarMi) {
+					// Zorunlu ders yoksa, sadece kredi kontrolü yap
+					if (!krediLimitAsildi) {
+						cb.disabled = false;
+						cb.style.cursor = 'pointer';
+						cb.style.opacity = '1';
+						cb.title = '';
+					} else {
+						cb.disabled = true;
+						cb.style.cursor = 'not-allowed';
+						cb.style.opacity = '0.5';
+						cb.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
+					}
+				}
+			});
+			
+			// Üstten seçmeli dersler (radio button'lar) için de aynı kontrolü yap
+			usttenSecmeliRadios.forEach(radio => {
+				const kredi = parseInt(radio.dataset.kredi) || 0;
+				const mevcutKredi = radio.checked ? (totalCredit - kredi) : totalCredit;
+				const yeniToplamKredi = mevcutKredi + kredi;
+				const krediLimitAsildi = yeniToplamKredi > maxKredi;
+				
+				// KURAL 2: Zorunlu dersler varsa, tümü seçilene kadar üstten dersler disabled
+				// DİNAMİK KONTROL: Sadece checkbox seçimlerini kontrol et, kaydet butonuna gerek yok
+				if (zorunluDersVarMi && !tumZorunluDerslerSecildi) {
+					// Zorunlu dersler seçilmediyse disable et
+					radio.disabled = true;
+					radio.checked = false; // Seçiliyse kaldır
+					radio.style.cursor = 'not-allowed';
+					radio.style.opacity = '0.5';
+					radio.title = 'Önce tüm zorunlu dersleri seçmelisiniz';
+					console.log('  -> Üstten seçmeli ders DISABLE EDİLDİ (zorunlu dersler eksik):', radio.dataset.ders || radio.value);
+				} else if (tumZorunluDerslerSecildi && !krediLimitAsildi) {
+					// Tüm zorunlu dersler seçildi VE kredi limiti aşılmadıysa aktif et
+					radio.disabled = false;
+					radio.style.cursor = 'pointer';
+					radio.style.opacity = '1';
+					radio.title = '';
+					console.log('  -> Üstten seçmeli ders AKTİF EDİLDİ:', radio.dataset.ders || radio.value);
+				} else if (krediLimitAsildi) {
+					// Kredi limiti aşıldıysa disable et
+					radio.disabled = true;
+					radio.style.cursor = 'not-allowed';
+					radio.style.opacity = '0.5';
+					radio.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
+					console.log('  -> Üstten seçmeli ders DISABLE EDİLDİ (kredi limiti aşıldı):', radio.dataset.ders || radio.value);
+				} else if (!zorunluDersVarMi) {
+					// Zorunlu ders yoksa, sadece kredi kontrolü yap
+					if (!krediLimitAsildi) {
+						radio.disabled = false;
+						radio.style.cursor = 'pointer';
+						radio.style.opacity = '1';
+						radio.title = '';
+					} else {
+						radio.disabled = true;
+						radio.style.cursor = 'not-allowed';
+						radio.style.opacity = '0.5';
+						radio.title = 'Kredi limiti aşıldı! (Max ' + maxKredi + ' kredi)';
+					}
+				}
+			});
+			
+			// Üstten dersler bölümüne bilgi mesajı ekle
+			// Üstten dersler bölümünü bul (ustten-checkbox içeren card)
+			const usttenCheckboxes = document.querySelectorAll('.ustten-checkbox');
+			if (usttenCheckboxes.length > 0) {
+				const usttenDerslerCard = usttenCheckboxes[0].closest('.card');
+				if (usttenDerslerCard) {
+					const cardBody = usttenDerslerCard.querySelector('.card-body');
+					let infoAlert = cardBody.querySelector('.alert-info, .alert-warning');
+					if (!infoAlert) {
+						infoAlert = document.createElement('div');
+						cardBody.insertBefore(infoAlert, cardBody.firstChild);
+					}
+					if (!tumZorunluDerslerSecildi) {
+						infoAlert.innerHTML = '<strong>Uyarı:</strong> Üstten ders seçebilmek için önce tüm zorunlu dersleri seçmelisiniz. (' + secilenZorunluDersler.length + ' / ' + zorunluDersler.length + ' seçildi)';
+						infoAlert.className = 'alert alert-warning';
+					} else {
+						infoAlert.innerHTML = '<strong>Bilgi:</strong> AGNO\'nuz 2.50\'nin üstünde olduğu için üstten ders alabilirsiniz. Üstten ders alırken toplam kredi 45\'i geçemez (MADDE 15/1).';
+						infoAlert.className = 'alert alert-info';
+					}
+				}
+			}
+		}
+
+		// Üstten dersler için mousedown ve click engelleme - her üstten ders için (checkbox'lar)
+		usttenInputs.forEach(cb => {
+			// Mousedown event - disabled durumda da çalışır
+			cb.addEventListener('mousedown', function(e) {
+				if (this.disabled) {
+					// Zorunlu ders kontrolü
+					const zorunluDersler = zorunluInputs.filter(z => {
+						return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+					});
+					const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+					const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+					
+					if (!tumZorunluDerslerSecildi) {
+						e.preventDefault();
+						e.stopPropagation();
+						this.checked = false;
+						showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra üstten derslerinizi seçebilirsiniz.', 'warning');
+						return false;
+					}
+				}
+			}, true);
+			
+			// Click event - aktif durumda kontrol için
+			cb.addEventListener('click', function(e) {
+				if (this.disabled) {
+					e.preventDefault();
+					e.stopPropagation();
+					return false;
+				}
+				
+				// Zorunlu ders kontrolü
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+				
+				if (!tumZorunluDerslerSecildi) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra üstten derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü (seçilmeye çalışılıyorsa)
+				if (!this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi + dersKredisi > maxKredi) {
+						e.preventDefault();
+						e.stopPropagation();
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi, seçmek istediğiniz ders: ${dersKredisi} kredi.`, 'warning');
+						return false;
+					}
+				}
+			}, true);
+			
+			// Change event'ini kontrol et - HER ZAMAN updateInfo() çağır
+			cb.addEventListener('change', function(e) {
+				console.log('Üstten ders change event tetiklendi:', this.value, 'Checked:', this.checked);
+				// Zorunlu ders kontrolü
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+				
+				// Eğer zorunlu dersler seçilmemişse veya disabled ise, seçimi geri al
+				if (!tumZorunluDerslerSecildi || this.disabled) {
+					this.checked = false;
+					console.log('Üstten ders seçimi geri alındı - zorunlu dersler eksik veya disabled');
+				}
+				// HER DURUMDA updateInfo() çağır - kredi güncellemesi için
+				console.log('updateInfo() çağrılıyor...');
+				updateInfo();
+			});
+			
+			// Mousedown event'ini de engelle (daha erken yakalamak için)
+			cb.addEventListener('mousedown', function(e) {
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+				
+				if (!tumZorunluDerslerSecildi || this.disabled) {
+					e.preventDefault();
+					e.stopPropagation();
+					return false;
+				}
+				// Zorunlu dersler seçildiyse event devam etsin
+			}, true);
+		});
+
+		// İlk yüklemede başlangıç durumunu ayarla
+		// ÖNEMLİ: Sayfa yüklendiğinde, eğer öğrenci üstten ders alabiliyorsa,
+		// üstten dersler başlangıçta disabled olmalı (zorunlu dersler seçilene kadar)
+		// Eğer öğrencinin alttan dersleri varsa, zorunlu dersler başlangıçta disabled olmalı
+		
+		// ÖNEMLİ: Üstten ders alabilen öğrenci için, zorunlu dersler başlangıçta seçili olmamalı
+		// Eğer mevcut kayıt yoksa, zorunlu dersleri başlangıçta seçili yapma
+		// Öğrenci önce zorunlu dersleri seçmek zorunda, sonra üstten ders seçebilir
+		if (usttenDersAlabilir) {
+			// Üstten ders alabilen öğrenci için, zorunlu dersleri kontrol et
+			const zorunluDersler = Array.from(zorunluInputs).filter(cb => {
+				return cb.dataset.zorunlu === 'true' || cb.classList.contains('zorunlu-checkbox');
+			});
+			const secilenZorunluDersler = zorunluDersler.filter(cb => cb.checked);
+			const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+			
+			// Eğer zorunlu dersler seçili değilse, üstten dersleri kesinlikle disable et
+			if (!tumZorunluDerslerSecildi) {
+				usttenInputs.forEach(cb => {
+					cb.disabled = true;
+					cb.checked = false; // Seçiliyse kaldır
+					cb.style.cursor = 'not-allowed';
+					cb.style.pointerEvents = 'none';
+					cb.style.opacity = '0.5';
+					cb.title = 'Önce tüm zorunlu dersleri seçmelisiniz';
+				});
+			}
+		}
+		
+		// DİNAMİK KONTROL: Zorunlu derslerin tamamı seçildiğinde üstten dersleri açan fonksiyon
+		// Bu fonksiyon zorunlu ders checkbox'larının change event'inde çağrılacak
+		function checkZorunluDerslerForUstten() {
+			console.log('=== checkZorunluDerslerForUstten() ÇAĞRILDI ===');
+			
+			// Tüm zorunlu dersleri bul
+			const zorunluDersler = Array.from(zorunluInputs).filter(z => {
+				return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+			});
+			const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+			const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+			
+			console.log('Zorunlu dersler toplam:', zorunluDersler.length);
+			console.log('Seçili zorunlu dersler:', secilenZorunluDersler.length);
+			console.log('Tüm zorunlu dersler seçildi mi?', tumZorunluDerslerSecildi);
+			
+			// Üstten dersler card'ını bul (id ile)
+			const usttenDerslerCard = document.getElementById('usttenDerslerCard');
+			const uyariMesaji = document.getElementById('usttenDerslerUyariMesaji');
+			const bilgiMesaji = document.getElementById('usttenDerslerBilgiMesaji');
+			
+			if (usttenDerslerCard && usttenDersAlabilir) {
+				if (tumZorunluDerslerSecildi && zorunluDersler.length > 0) {
+					// Tüm zorunlu dersler seçildiyse, üstten dersleri AÇ
+					console.log('✅ Tüm zorunlu dersler seçildi - Üstten dersler AÇILIYOR');
+					usttenDerslerCard.style.opacity = '1';
+					usttenDerslerCard.style.pointerEvents = 'auto';
+					
+					// Üstten derslerin tüm input'larını enable et
+					const usttenInputsInCard = usttenDerslerCard.querySelectorAll('input[type="checkbox"], input[type="radio"]');
+					usttenInputsInCard.forEach(input => {
+						// Kayıt zamanı kontrolü - eğer kayıt zamanı dışındaysa dokunma
+						const kayitZamaniDisabled = !kayitZamaniAktif;
+						if (!kayitZamaniDisabled) {
+							input.disabled = false;
+							input.style.cursor = 'pointer';
+							input.style.pointerEvents = 'auto';
+							input.style.opacity = '1';
+							if (input.title && input.title.includes('zorunlu')) {
+								input.removeAttribute('title');
+							}
+						}
+					});
+					
+					// Uyarı mesajını gizle, bilgi mesajını göster
+					if (uyariMesaji) {
+						uyariMesaji.style.display = 'none';
+					}
+					if (bilgiMesaji) {
+						bilgiMesaji.style.display = 'block';
+					}
+				} else if (zorunluDersler.length > 0) {
+					// Zorunlu dersler seçilmediyse, üstten dersleri KAPAT
+					console.log('❌ Zorunlu dersler eksik - Üstten dersler KAPALI');
+					usttenDerslerCard.style.opacity = '0.5';
+					usttenDerslerCard.style.pointerEvents = 'none';
+					
+					// Üstten derslerin tüm input'larını disable et
+					const usttenInputsInCard = usttenDerslerCard.querySelectorAll('input[type="checkbox"], input[type="radio"]');
+					usttenInputsInCard.forEach(input => {
+						// Kayıt zamanı kontrolü - eğer kayıt zamanı dışındaysa dokunma
+						const kayitZamaniDisabled = !kayitZamaniAktif;
+						if (!kayitZamaniDisabled) {
+							input.disabled = true;
+							input.checked = false; // Seçiliyse kaldır
+							input.style.cursor = 'not-allowed';
+							input.style.pointerEvents = 'none';
+							input.style.opacity = '0.5';
+							input.title = 'Önce tüm zorunlu dersleri seçmelisiniz (' + secilenZorunluDersler.length + ' / ' + zorunluDersler.length + ' seçildi)';
+						}
+					});
+					
+					// Uyarı mesajını göster, bilgi mesajını gizle
+					if (uyariMesaji) {
+						uyariMesaji.style.display = 'block';
+						uyariMesaji.innerHTML = '<strong>⚠️ Uyarı:</strong> Üstten ders seçimi yapabilmek için öncelikle kendi sınıfınızın <strong>TÜM zorunlu derslerini seçmelisiniz</strong>. (' + secilenZorunluDersler.length + ' / ' + zorunluDersler.length + ' seçildi)';
+					}
+					if (bilgiMesaji) {
+						bilgiMesaji.style.display = 'none';
+					}
+				} else {
+					// Zorunlu ders yoksa, üstten dersleri direkt aç
+					console.log('ℹ️ Zorunlu ders yok - Üstten dersler AÇIK');
+					usttenDerslerCard.style.opacity = '1';
+					usttenDerslerCard.style.pointerEvents = 'auto';
+					
+					const usttenInputsInCard = usttenDerslerCard.querySelectorAll('input[type="checkbox"], input[type="radio"]');
+					usttenInputsInCard.forEach(input => {
+						const kayitZamaniDisabled = !kayitZamaniAktif;
+						if (!kayitZamaniDisabled) {
+							input.disabled = false;
+							input.style.cursor = 'pointer';
+							input.style.pointerEvents = 'auto';
+							input.style.opacity = '1';
+						}
+					});
+					
+					if (uyariMesaji) {
+						uyariMesaji.style.display = 'none';
+					}
+					if (bilgiMesaji) {
+						bilgiMesaji.style.display = 'block';
+					}
+				}
+			}
+		}
+		
+		// Önce alttan ders kontrolü yap (zorunlu dersleri disable etmek için)
+		checkAlttanDersler();
+		
+		// Sonra üstten ders kontrolü yap (üstten dersleri disable etmek için)
+		checkZorunluDersler();
+		
+		// DİNAMİK KONTROL: Üstten dersler card'ının açık/kapalı durumunu kontrol et
+		checkZorunluDerslerForUstten();
 
 		// İlk yüklemede güncelle
 		updateInfo();
 
-		// Event listener'lar
-		zorunluInputs.forEach(cb => {
-			cb.addEventListener('change', updateInfo);
-		});
-
-		electiveInputs.forEach(cb => {
-			cb.addEventListener('change', updateInfo);
-		});
-		
-		electiveRadios.forEach(radio => {
-			radio.addEventListener('change', function() {
-				// Aynı gruptaki diğer radio button'ları temizle
-				var grupId = this.dataset.grup;
-				electiveRadios.forEach(function(r) {
-					if (r.dataset.grup === grupId && r !== this) {
-						r.checked = false;
+		// Hata mesajı göstermek için div oluştur
+		function showErrorMessage(message, type = 'danger') {
+			// Mevcut hata mesajını kaldır
+			const existingError = document.getElementById('dersAlmaHataMesaji');
+			if (existingError) {
+				existingError.remove();
+			}
+			
+			// Yeni hata mesajı oluştur
+			const errorDiv = document.createElement('div');
+			errorDiv.id = 'dersAlmaHataMesaji';
+			errorDiv.className = `alert alert-${type} alert-dismissible fade show`;
+			errorDiv.style.marginTop = '20px';
+			errorDiv.innerHTML = `
+				<strong>Hata:</strong> ${message}
+				<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+			`;
+			
+			// Form'un üstüne ekle
+			const form = document.getElementById('dersAlmaForm');
+			if (form) {
+				form.insertBefore(errorDiv, form.firstChild);
+				// 5 saniye sonra otomatik kapat
+				setTimeout(() => {
+					if (errorDiv.parentNode) {
+						errorDiv.remove();
 					}
-				}, this);
+				}, 5000);
+			}
+		}
+
+		// Event listener'lar
+		// Zorunlu dersler için mousedown ve click event'i ekle - FF kontrolü ve kredi kontrolü için
+		// ÖNEMLİ: Disabled checkbox'ların click event'leri çalışmaz, bu yüzden mousedown kullan
+		zorunluInputs.forEach(cb => {
+			// Mousedown event - disabled durumda da çalışır
+			cb.addEventListener('mousedown', function(e) {
+				// Disabled ise ve FF kontrolü nedeniyle disabled ise
+				if (this.disabled && this.title && this.title.includes('alttan')) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+					showErrorMessage('⚠️ Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// KURAL 1: Eğer öğrencinin en az 1 adet alttan dersi varsa, TÜMÜ seçilene kadar zorunlu ders seçilemez
+				const alttanVarMi = alttanInputs.length > 0;
+				const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+				const tumAlttanDerslerSecildi = alttanVarMi && alttanSeciliSayisi === alttanInputs.length;
+				
+				// KURAL 1: Alttan ders varsa ve TAMAMI seçilmemişse, zorunlu ders seçilemez
+				if (alttanVarMi && !tumAlttanDerslerSecildi) {
+					// Alttan derslerin TAMAMI seçilmeden zorunlu ders seçilemez
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false; // Seçimi engelle
+					showErrorMessage('⚠️ Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+			}, true); // Capture phase'de dinle - önce bu çalışsın
+			
+			// Click event - aktif durumda kredi kontrolü için
+			cb.addEventListener('click', function(e) {
+				if (this.disabled) {
+					e.preventDefault();
+					e.stopPropagation();
+					return false;
+				}
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü (seçilmeye çalışılıyorsa)
+				if (!this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi + dersKredisi > maxKredi) {
+						e.preventDefault();
+						e.stopPropagation();
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi, seçmek istediğiniz ders: ${dersKredisi} kredi.`, 'warning');
+						return false;
+					}
+				}
+			}, true);
+			
+			cb.addEventListener('change', function() {
+				console.log('Zorunlu ders değişti:', this.dataset.ders || this.value, 'Seçili:', this.checked);
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü
+				if (this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi > maxKredi) {
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi.`, 'warning');
+						checkZorunluDersler(); // Eski fonksiyon (üstten dersler için)
+						checkZorunluDerslerForUstten(); // Yeni fonksiyon (üstten dersler card'ını aç/kapat)
+						updateInfo();
+						return;
+					}
+				}
+				
+				// DİNAMİK KONTROL: Üstten dersler card'ını aç/kapat
+				checkZorunluDerslerForUstten();
+				
+				checkZorunluDersler(); // Bu fonksiyon üstten derslerin disabled durumunu güncelleyecek
 				updateInfo();
 			});
 		});
 
+		electiveInputs.forEach(cb => {
+			// Mousedown event - disabled durumda da çalışır
+			cb.addEventListener('mousedown', function(e) {
+				// Disabled ise ve FF kontrolü nedeniyle disabled ise
+				if (this.disabled && this.title && this.title.includes('alttan')) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+					showErrorMessage('⚠️ Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// KURAL 1: Eğer öğrencinin en az 1 adet alttan dersi varsa, TÜMÜ seçilene kadar seçmeli ders seçilemez
+				const alttanVarMi = alttanInputs.length > 0;
+				const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+				const tumAlttanDerslerSecildi = alttanVarMi && alttanSeciliSayisi === alttanInputs.length;
+				
+				// KURAL 1: Alttan ders varsa ve TAMAMI seçilmemişse, seçmeli ders seçilemez
+				if (alttanVarMi && !tumAlttanDerslerSecildi) {
+					// Alttan derslerin TAMAMI seçilmeden seçmeli ders seçilemez
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					showErrorMessage('⚠️ Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// DİNAMİK KONTROL: Zorunlu dersler seçilmeden seçmeli ders seçilemez
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length === 0 || secilenZorunluDersler.length === zorunluDersler.length;
+				
+				if (!tumZorunluDerslerSecildi && zorunluDersler.length > 0 && !this.checked) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra seçmeli derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+			}, true);
+			
+			// Click event - aktif durumda kredi kontrolü için
+			cb.addEventListener('click', function(e) {
+				if (this.disabled) {
+					e.preventDefault();
+					e.stopPropagation();
+					return false;
+				}
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü (seçilmeye çalışılıyorsa)
+				if (!this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi + dersKredisi > maxKredi) {
+						e.preventDefault();
+						e.stopPropagation();
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi, seçmek istediğiniz ders: ${dersKredisi} kredi.`, 'warning');
+						return false;
+					}
+				}
+			}, true);
+			
+			cb.addEventListener('change', function() {
+				// DİNAMİK KONTROL: FF kontrolü zaten yapıldı, şimdi kredi kontrolü
+				if (this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi > maxKredi) {
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi.`, 'warning');
+						return;
+					}
+					
+					// DİNAMİK KONTROL: Zorunlu dersler seçilmeden seçmeli ders seçilemez
+					const zorunluDersler = zorunluInputs.filter(z => {
+						return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+					});
+					const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+					const tumZorunluDerslerSecildi = zorunluDersler.length === 0 || secilenZorunluDersler.length === zorunluDersler.length;
+					
+					if (!tumZorunluDerslerSecildi && zorunluDersler.length > 0) {
+						this.checked = false;
+						showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra seçmeli derslerinizi seçebilirsiniz.', 'warning');
+						return;
+					}
+				}
+				updateInfo();
+			});
+		});
+		
+		electiveRadios.forEach(radio => {
+			// Click event - zorunlu ders kontrolü ve kredi kontrolü
+			radio.addEventListener('click', function(e) {
+				// FF kontrolü - TÜM alttan dersler seçilmeli
+				const alttanVarMi = alttanInputs.length > 0;
+				const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+				const tumAlttanDerslerSecildi = alttanVarMi && alttanSeciliSayisi === alttanInputs.length;
+				
+				if (alttanVarMi && !tumAlttanDerslerSecildi) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					showErrorMessage('⚠️ Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçip kalan krediyle seçmeli derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// Zorunlu ders kontrolü
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length === 0 || secilenZorunluDersler.length === zorunluDersler.length;
+				
+				if (!tumZorunluDerslerSecildi && zorunluDersler.length > 0) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra seçmeli derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü (seçilmeye çalışılıyorsa)
+				if (!this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi + dersKredisi > maxKredi) {
+						e.preventDefault();
+						e.stopPropagation();
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi, seçmek istediğiniz ders: ${dersKredisi} kredi.`, 'warning');
+						return false;
+					}
+				}
+			}, true);
+			
+			radio.addEventListener('change', function() {
+				// NOT: Aynı gruptaki diğer radio button'ları temizleme işlemi tarayıcı tarafından otomatik yapılıyor
+				// çünkü radio button'ların name attribute'u her grup için farklı (name="secmeliGrup@grup.GrupId")
+				// Bu yüzden burada manuel temizleme yapmaya gerek yok
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü
+				if (this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi > maxKredi) {
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi.`, 'warning');
+						return;
+					}
+				}
+				
+				updateInfo();
+			});
+		});
+
+		// Üstten dersler için ek change event listener - kredi güncellemesi için (checkbox'lar)
+		// Bu listener, zorunlu ders kontrolünden bağımsız olarak her zaman updateInfo() çağırır
 		usttenInputs.forEach(cb => {
-			cb.addEventListener('change', updateInfo);
+			cb.addEventListener('change', function() {
+				console.log('Üstten ders change event (ek listener):', this.value, 'Checked:', this.checked);
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü
+				if (this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi > maxKredi) {
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi.`, 'warning');
+						return;
+					}
+				}
+				
+				// Kısa bir gecikme ile updateInfo() çağır - diğer event listener'ların tamamlanması için
+				setTimeout(function() {
+					updateInfo();
+				}, 10);
+			});
+		});
+		
+		// Üstten seçmeli dersler için change event listener - kredi güncellemesi için (radio button'lar)
+		usttenSecmeliRadios.forEach(radio => {
+			// Click event - zorunlu ders kontrolü ve kredi kontrolü
+			radio.addEventListener('click', function(e) {
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+				
+				if (!tumZorunluDerslerSecildi) {
+					e.preventDefault();
+					e.stopPropagation();
+					this.checked = false;
+					showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra üstten derslerinizi seçebilirsiniz.', 'warning');
+					return false;
+				}
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü (seçilmeye çalışılıyorsa)
+				if (!this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					usttenSecmeliRadios.forEach(ur => { if (ur.checked) toplamKredi += parseInt(ur.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi + dersKredisi > maxKredi) {
+						e.preventDefault();
+						e.stopPropagation();
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi, seçmek istediğiniz ders: ${dersKredisi} kredi.`, 'warning');
+						return false;
+					}
+				}
+			}, true);
+			
+			radio.addEventListener('change', function() {
+				console.log('Üstten seçmeli ders change event:', this.value, 'Checked:', this.checked, 'Grup:', this.dataset.grup);
+				
+				// DİNAMİK KONTROL: Zorunlu ders kontrolü
+				const zorunluDersler = zorunluInputs.filter(z => {
+					return z.dataset.zorunlu === 'true' || z.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDersler = zorunluDersler.filter(z => z.checked);
+				const tumZorunluDerslerSecildi = zorunluDersler.length > 0 && secilenZorunluDersler.length === zorunluDersler.length;
+				
+				// Eğer zorunlu dersler seçilmemişse, seçimi geri al
+				if (!tumZorunluDerslerSecildi && zorunluDersler.length > 0) {
+					this.checked = false;
+					showErrorMessage('⚠️ Önce tüm zorunlu dersleri seçmelisiniz! Sonra üstten derslerinizi seçebilirsiniz.', 'warning');
+					return;
+				}
+				
+				// DİNAMİK KONTROL: Kredi limiti kontrolü
+				if (this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					usttenSecmeliRadios.forEach(ur => { if (ur.checked) toplamKredi += parseInt(ur.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi > maxKredi) {
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi.`, 'warning');
+						return;
+					}
+				}
+				
+				// Kısa bir gecikme ile updateInfo() çağır - diğer event listener'ların tamamlanması için
+				setTimeout(function() {
+					updateInfo();
+				}, 10);
+			});
 		});
 
 		alttanInputs.forEach(cb => {
 			cb.addEventListener('change', function() {
+				// DİNAMİK KONTROL: Kredi limiti kontrolü
+				if (this.checked) {
+					let toplamKredi = 0;
+					zorunluInputs.forEach(z => { if (z.checked) toplamKredi += parseInt(z.dataset.kredi) || 0; });
+					electiveInputs.forEach(e => { if (e.checked) toplamKredi += parseInt(e.dataset.kredi) || 0; });
+					electiveRadios.forEach(r => { if (r.checked) toplamKredi += parseInt(r.dataset.kredi) || 0; });
+					usttenInputs.forEach(u => { if (u.checked) toplamKredi += parseInt(u.dataset.kredi) || 0; });
+					alttanInputs.forEach(a => { if (a.checked) toplamKredi += parseInt(a.dataset.kredi) || 0; });
+					
+					const dersKredisi = parseInt(this.dataset.kredi) || 0;
+					if (toplamKredi > maxKredi) {
+						this.checked = false;
+						showErrorMessage(`⚠️ Kredi limiti aşıldı! Maksimum ${maxKredi} kredi seçebilirsiniz. Şu an: ${toplamKredi} kredi.`, 'warning');
+						checkAlttanDersler();
+						updateInfo();
+						return;
+					}
+				}
 				checkAlttanDersler();
 				updateInfo();
 			});
@@ -939,8 +2433,51 @@ else
 		// İlk yüklemede FF ders kontrolü
 		checkAlttanDersler();
 		
-		// Form submit kontrolü
-		document.getElementById('dersAlmaForm').addEventListener('submit', function(e) {
+		// Form submit kontrolü (kredi ve zorunlu ders kontrolü)
+		const dersAlmaForm = document.getElementById('dersAlmaForm');
+		if (!dersAlmaForm) {
+			console.error('dersAlmaForm bulunamadı!');
+		} else {
+			dersAlmaForm.addEventListener('submit', function(e) {
+			// Not: Alttan ders checkbox'ları yukarıdaki event listener'da hidden input olarak ekleniyor
+			
+			// KURAL 1: Alttan ders kontrolü
+			// EĞER: Öğrencinin en az 1 adet alttan dersi varsa
+			// O ZAMAN: Öğrenci zorunlu ders seçemez (TÜM alttan dersler seçilmeli)
+			const alttanVarMi = alttanInputs.length > 0;
+			const alttanSeciliSayisi = Array.from(alttanInputs).filter(cb => cb.checked).length;
+			const tumAlttanDerslerSecildi = alttanVarMi && alttanSeciliSayisi === alttanInputs.length;
+			
+			if (alttanVarMi && !tumAlttanDerslerSecildi) {
+				// KURAL 1: Alttan derslerin TAMAMI seçilmeden zorunlu ders seçilemez
+				e.preventDefault();
+				showErrorMessage('Önce TÜM alttan derslerinizi (FF) seçmelisiniz! (' + alttanSeciliSayisi + ' / ' + alttanInputs.length + ' seçildi) Sonra zorunlu derslerinizi seçebilirsiniz.', 'danger');
+				return false;
+			}
+			
+			// ÖNEMLİ: Zorunlu ders kontrolü kaldırıldı - öğrenci dönemin bütün zorunlu derslerini seçmek zorunda değil
+			// Sadece alttan ders kontrolü ve kredi kontrolü yapılacak
+			
+			// KURAL 2: Üstten ders kontrolü
+			// EĞER: Öğrenci üstten ders seçmek istiyorsa
+			// O ZAMAN: Öğrencinin tüm zorunlu dersleri seçilmiş OLMALI
+			const secilenUsttenDersler = usttenInputs.filter(cb => cb.checked);
+			const secilenUsttenSecmeliRadios = Array.from(usttenSecmeliRadios).filter(radio => radio.checked);
+			if (secilenUsttenDersler.length > 0 || secilenUsttenSecmeliRadios.length > 0) {
+				// KURAL 2: Zorunlu derslerden en az biri seçili değilse üstten ders seçimi ENGELLENİR
+				const zorunluDerslerSubmit = zorunluInputs.filter(cb => {
+					return cb.dataset.zorunlu === 'true' || cb.classList.contains('zorunlu-checkbox');
+				});
+				const secilenZorunluDerslerSubmit = zorunluDerslerSubmit.filter(cb => cb.checked);
+				const tumZorunluDerslerSecildi = zorunluDerslerSubmit.length > 0 && secilenZorunluDerslerSubmit.length === zorunluDerslerSubmit.length;
+				
+				if (zorunluDerslerSubmit.length > 0 && !tumZorunluDerslerSecildi) {
+					e.preventDefault();
+					showErrorMessage('Üstten ders seçmeden önce tüm zorunlu dersleri seçmelisiniz.', 'danger');
+					return false;
+				}
+			}
+			
 			let totalCredit = 0;
 			let zorunluKredi = 0;
 			let secmeliKredi = 0;
@@ -951,7 +2488,7 @@ else
 			// Zorunlu dersler
 			zorunluInputs.forEach(cb => {
 				if (cb.checked) {
-					const kredi = parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
 					totalCredit += kredi;
 					normalDerslerKredi += kredi;
 					zorunluKredi += kredi;
@@ -961,7 +2498,7 @@ else
 			// Seçmeli dersler
 			electiveInputs.forEach(cb => {
 				if (cb.checked) {
-					const kredi = parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
 					totalCredit += kredi;
 					normalDerslerKredi += kredi;
 					secmeliKredi += kredi;
@@ -971,16 +2508,18 @@ else
 			// Üstten dersler
 			usttenInputs.forEach(cb => {
 				if (cb.checked) {
-					totalCredit += parseInt(cb.dataset.kredi);
-					usttenKredi += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					totalCredit += kredi;
+					usttenKredi += kredi;
 				}
 			});
 			
 			// Alttan dersler
 			alttanInputs.forEach(cb => {
 				if (cb.checked) {
-					totalCredit += parseInt(cb.dataset.kredi);
-					alttanKredi += parseInt(cb.dataset.kredi);
+					const kredi = parseInt(cb.dataset.kredi) || 0;
+					totalCredit += kredi;
+					alttanKredi += kredi;
 				}
 			});
 			
@@ -1006,6 +2545,7 @@ else
 				}
 			}
 		});
+		}
 	})();
 </script>
 

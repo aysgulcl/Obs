@@ -19,8 +19,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options => {
 	options.Password.RequireNonAlphanumeric = false;
 	options.Password.RequiredLength = 6;
 })
-.AddEntityFrameworkStores<ApplicationDbContext>()
-.AddDefaultTokenProviders();
+.AddEntityFrameworkStores<ApplicationDbContext>();
 
 // Identity cookie ayarları
 builder.Services.ConfigureApplicationCookie(options =>
@@ -73,3 +72,4 @@ catch (Exception ex)
 }
 
 app.Run();
+	

@@ -28,6 +28,13 @@
 {
 	<div class="alert alert-success">@ViewBag.SuccessMessage</div>
 }
+@if (TempData["DebugLogs"] != null)
+{
+	<div class="alert alert-info" style="background-color: #e7f3ff; border: 2px solid #0066cc; padding: 15px; margin-top: 20px;">
+		<strong>🔍 DEBUG LOGLARI:</strong>
+		<pre style="background-color: #f5f5f5; padding: 10px; border-radius: 5px; margin-top: 10px; white-space: pre-wrap; word-wrap: break-word; max-height: 400px; overflow-y: auto;">@TempData["DebugLogs"]</pre>
+	</div>
+}
 
 @if (!Model.Kayitlar.Any())
 {
@@ -39,20 +46,54 @@ else
 {
 	var vizeOrtalama = Model.Kayitlar.Where(k => k.VizeNot.HasValue).Select(k => k.VizeNot!.Value).DefaultIfEmpty(0).Average();
 	var finalOrtalama = Model.Kayitlar.Where(k => k.FinalNot.HasValue).Select(k => k.FinalNot!.Value).DefaultIfEmpty(0).Average();
+	var butOrtalama = Model.Kayitlar.Where(k => k.ButNot.HasValue).Select(k => k.ButNot!.Value).DefaultIfEmpty(0).Average();
 	var vizeSayisi = Model.Kayitlar.Count(k => k.VizeNot.HasValue);
 	var finalSayisi = Model.Kayitlar.Count(k => k.FinalNot.HasValue);
+	var butSayisi = Model.Kayitlar.Count(k => k.ButNot.HasValue);
+	
+	// FF sayısını hesapla - sadece gerçekten büte ihtiyacı olan öğrenciler için
+	// Ham not >= 50 VE final not >= 50 ise, FF olsa bile sayma
+	var ffSayisi = 0;
+	foreach (var kayit in Model.Kayitlar)
+	{
+		if (kayit.HarfNotu == "FF")
+		{
+			// Ham not hesapla
+			var finalNotuKullanilacak = kayit.ButNot.HasValue ? kayit.ButNot.Value : kayit.FinalNot;
+			var hamNotHesaplanan = kayit.VizeNot.HasValue && finalNotuKullanilacak.HasValue
+				? (int)Math.Round(kayit.VizeNot.Value * 0.4 + finalNotuKullanilacak.Value * 0.6)
+				: (int?)null;
+			
+			var hamNotYeterli = hamNotHesaplanan.HasValue && hamNotHesaplanan.Value >= 50;
+			var finalNotYeterli = kayit.FinalNot.HasValue && kayit.FinalNot.Value >= 50;
+			
+			// Sadece gerçekten büte ihtiyacı olan öğrencileri say
+			if (!hamNotYeterli || !finalNotYeterli)
+			{
+				ffSayisi++;
+			}
+		}
+	}
 
-	@if (vizeSayisi > 0 || finalSayisi > 0)
+	@if (vizeSayisi > 0 || finalSayisi > 0 || butSayisi > 0)
 	{
 		<div class="alert alert-info mb-3">
 			<div class="row">
-				<div class="col-md-6">
+				<div class="col-md-4">
 					<strong>Vize Ortalaması:</strong> @(vizeSayisi > 0 ? vizeOrtalama.ToString("F2") : "-") 
 					<span class="text-muted">(@vizeSayisi öğrenci, Etki: %40)</span>
 				</div>
-				<div class="col-md-6">
+				<div class="col-md-4">
 					<strong>Final Ortalaması:</strong> @(finalSayisi > 0 ? finalOrtalama.ToString("F2") : "-") 
 					<span class="text-muted">(@finalSayisi öğrenci, Etki: %60)</span>
+				</div>
+				<div class="col-md-4">
+					<strong>Bütünleme Ortalaması:</strong> @(butSayisi > 0 ? butOrtalama.ToString("F2") : "-") 
+					<span class="text-muted">(@butSayisi öğrenci)</span>
+					@if (ffSayisi > 0)
+					{
+						<br/><small class="text-danger">FF alan: @ffSayisi öğrenci</small>
+					}
 				</div>
 			</div>
 		</div>
@@ -69,6 +110,7 @@ else
 					<th>E-posta</th>
 					<th style="width:120px;">Vize Not<br/><small class="text-muted">(%40)</small></th>
 					<th style="width:120px;">Final Not<br/><small class="text-muted">(%60)</small></th>
+					<th style="width:120px;">Bütünleme Not<br/><small class="text-muted">(FF için)</small></th>
 					<th style="width:120px;">Ham Not<br/><small class="text-muted">(Hesaplanan)</small></th>
 					<th style="width:100px;">
 						Harf Notu
@@ -82,11 +124,31 @@ else
 			<tbody>
 				@for (int i = 0; i < Model.Kayitlar.Count; i++)
 				{
-					var hamNotHesaplanan = Model.Kayitlar[i].VizeNot.HasValue && Model.Kayitlar[i].FinalNot.HasValue
-						? (int)Math.Round(Model.Kayitlar[i].VizeNot.Value * 0.4 + Model.Kayitlar[i].FinalNot.Value * 0.6)
+					// Ham not hesaplama: ButNot varsa FinalNot yerine ButNot kullanılır
+					var finalNotuKullanilacak = Model.Kayitlar[i].ButNot.HasValue ? Model.Kayitlar[i].ButNot.Value : Model.Kayitlar[i].FinalNot;
+					var hamNotHesaplanan = Model.Kayitlar[i].VizeNot.HasValue && finalNotuKullanilacak.HasValue
+						? (int)Math.Round(Model.Kayitlar[i].VizeNot.Value * 0.4 + finalNotuKullanilacak.Value * 0.6)
 						: (int?)null;
 					
-					<tr>
+					// FF alan öğrenciler için bütünleme notu göster
+					// ÖNEMLİ: Sadece harf notu FF ise VE büte ihtiyaç varsa büt notu alanını göster
+					// Eğer ham not >= 50 VE final not >= 50 ise, büte gerek yok, uyarı gösterilmemeli
+					// ANCAK: Eğer ButNot zaten girilmişse, ham not >= 50 olsa bile ButNot input'unu göster
+					// Çünkü öğretmen ButNot'u güncellemek isteyebilir
+					var ffAlmis = Model.Kayitlar[i].HarfNotu == "FF";
+					var hamNotYeterli = hamNotHesaplanan.HasValue && hamNotHesaplanan.Value >= 50;
+					var finalNotYeterli = Model.Kayitlar[i].FinalNot.HasValue && Model.Kayitlar[i].FinalNot.Value >= 50;
+					// ÖNEMLİ: Ham not >= 50 ise, büte ihtiyaç yok (FF olsa bile)
+					// Çünkü ham not >= 50 ise öğrenci geçmiş demektir
+					var buteIhtiyacVar = ffAlmis && (!hamNotYeterli || !finalNotYeterli);
+					// ButNot girilmişse veya büte ihtiyaç varsa göster
+					var butNotGoster = Model.Kayitlar[i].ButNot.HasValue || buteIhtiyacVar;
+					
+					// Kırmızı arka plan sadece gerçekten büte ihtiyacı olan öğrenciler için
+					// Eğer ham not >= 50 VE final not >= 50 ise, kırmızı arka plan gösterilmemeli
+					var kirmiziArkaPlanGoster = buteIhtiyacVar;
+					
+					<tr class="@(kirmiziArkaPlanGoster ? "table-danger" : "")">
 						<td>@(Model.Kayitlar[i].StudentAdSoyad ?? Model.Kayitlar[i].StudentEmail)</td>
 						<td>@Model.Kayitlar[i].StudentEmail</td>
 						<td>
@@ -98,10 +160,31 @@ else
 							<input type="number" class="form-control" min="0" max="100" name="ogrenciler[@i].FinalNot" 
 								   value="@Model.Kayitlar[i].FinalNot" placeholder="Final" @(donemKapali ? "disabled" : "") />
 						</td>
+						<td>
+							@if (butNotGoster)
+							{
+								<input type="number" class="form-control" min="0" max="100" name="ogrenciler[@i].ButNot" 
+									   value="@Model.Kayitlar[i].ButNot" placeholder="Büt" 
+									   style="@(buteIhtiyacVar ? "border: 2px solid #dc3545; background-color: #fff5f5;" : "")"
+									   @(donemKapali ? "disabled" : "") />
+								@if (buteIhtiyacVar)
+								{
+									<small class="text-danger" style="font-size: 0.75rem;">FF - Bütünleme gerekli</small>
+								}
+							}
+							else
+							{
+								<span class="text-muted">-</span>
+							}
+						</td>
 						<td class="text-center">
 							@if (hamNotHesaplanan.HasValue)
 							{
 								<span class="badge bg-info">@hamNotHesaplanan.Value</span>
+								@if (Model.Kayitlar[i].ButNot.HasValue)
+								{
+									<br/><small class="text-danger" style="font-size: 0.7rem;">(Büt kullanıldı)</small>
+								}
 							}
 							else
 							{
@@ -134,17 +217,17 @@ else
 							else
 							{
 								// ≥ 10 öğrenci durumunda: Sadece göster
-								@if (!string.IsNullOrEmpty(Model.Kayitlar[i].HarfNotu))
-								{
-									var harfNotu = Model.Kayitlar[i].HarfNotu;
-									var harfClass = harfNotu == "AA" || harfNotu == "BA" ? "bg-success" :
-												   harfNotu == "BB" || harfNotu == "CB" || harfNotu == "CC" ? "bg-info" :
-												   harfNotu == "DC" || harfNotu == "DD" ? "bg-warning" : "bg-danger";
-									<span class="badge @harfClass">@harfNotu</span>
-								}
-								else
-								{
-									<span class="text-muted">-</span>
+							@if (!string.IsNullOrEmpty(Model.Kayitlar[i].HarfNotu))
+							{
+								var harfNotu = Model.Kayitlar[i].HarfNotu;
+								var harfClass = harfNotu == "AA" || harfNotu == "BA" ? "bg-success" :
+											   harfNotu == "BB" || harfNotu == "CB" || harfNotu == "CC" ? "bg-info" :
+											   harfNotu == "DC" || harfNotu == "DD" ? "bg-warning" : "bg-danger";
+								<span class="badge @harfClass">@harfNotu</span>
+							}
+							else
+							{
+								<span class="text-muted">-</span>
 								}
 							}
 						</td>
@@ -164,14 +247,14 @@ else
 		@if (Model.ToplamOgrenci >= 10)
 		{
 			// ≥ 10 öğrenci durumunda: Çan sistemi hesaplama butonu
-			<form asp-action="HesaplaBagil" method="post" class="mt-3">
-				@Html.AntiForgeryToken()
-				<input type="hidden" name="dersProgramiId" value="@Model.Ders.Id" />
-				<div class="alert alert-warning">
+		<form asp-action="HesaplaBagil" method="post" class="mt-3">
+			@Html.AntiForgeryToken()
+			<input type="hidden" name="dersProgramiId" value="@Model.Ders.Id" />
+			<div class="alert alert-warning">
 					<strong>Not:</strong> Harf notları Ham Not'a göre (Vize %40 + Final %60) çan sistemi ile hesaplanacaktır. Vize ve Final notlarını girdikten sonra bu butona tıklayın. <strong>Ham notu 50'nin altında olan öğrenciler direkt FF alır.</strong>
-				</div>
-				<button type="submit" class="btn btn-success">Çan Sistemi Hesapla ve Harf Notu Ver (Ham Not: Vize %40 + Final %60)</button>
-			</form>
+			</div>
+			<button type="submit" class="btn btn-success">Çan Sistemi Hesapla ve Harf Notu Ver (Ham Not: Vize %40 + Final %60)</button>
+		</form>
 		}
 		else
 		{

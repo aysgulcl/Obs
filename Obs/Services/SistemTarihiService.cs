@@ -37,6 +37,9 @@ namespace Obs.Services
 		// Sistem tarihini ayarla
 		public async Task SetSistemTarihiAsync(DateTime tarih, string? aciklama = null)
 		{
+			// Mevcut aktif dönemi al (dönem değişikliğini kontrol etmek için)
+			var (eskiYil, eskiDonem) = await GetAktifDonemAsync();
+			
 			// Mevcut kayıtları pasif yap (sadece bir aktif tarih olmalı)
 			var mevcutKayitlar = await _context.SistemTarihleri.ToListAsync();
 			foreach (var kayit in mevcutKayitlar)
@@ -55,6 +58,18 @@ namespace Obs.Services
 
 			_context.SistemTarihleri.Add(yeniTarih);
 			await _context.SaveChangesAsync();
+			
+			// Yeni aktif dönemi al
+			var (yeniYil, yeniDonem) = GetAktifDonem(tarih);
+			
+			// Dönem değişti mi kontrol et (Güz'den Bahar'a veya Bahar'dan Güz'e)
+			if (eskiYil != yeniYil || eskiDonem != yeniDonem)
+			{
+				// Dönem değişti, tüm sınav tarihlerini sil
+				var tumSinavTarihleri = await _context.SinavTarihleri.ToListAsync();
+				_context.SinavTarihleri.RemoveRange(tumSinavTarihleri);
+				await _context.SaveChangesAsync();
+			}
 		}
 
 		// Sistem tarihine göre aktif dönemi hesapla
