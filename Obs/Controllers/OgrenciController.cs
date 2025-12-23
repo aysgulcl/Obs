@@ -32,26 +32,34 @@ namespace Obs.Controllers
 			if (user != null)
 			{
 				// ÖNEMLİ: Sınıf tekrarı kontrolü - Eğer öğrenci sınıf tekrarı yapıyorsa, sınıfını bir önceki sınıfa düşür
-				var donemTekrarGerekliKontrol = CheckDonemTekrar(user.Id);
+				// Artık veritabanındaki AkademikDurum alanını kullanıyoruz (Trigger tarafından otomatik güncelleniyor)
+				bool donemTekrarGerekliKontrol = user.AkademikDurum == "SinifTekrari" || user.AkademikDurum == "Capraz";
 				if (donemTekrarGerekliKontrol)
 				{
-					var sonIkiDonemBilgileri = GetSonIkiDonemSiniflari(user.Id);
-					if (sonIkiDonemBilgileri != null && sonIkiDonemBilgileri.Count == 2)
+					// Bir önceki sınıfı belirle
+					var mevcutSinifNumarasiIndex = ParseSinif(user.Sinif);
+					string? oncekiSinifOgrenciIndex = null;
+					if (mevcutSinifNumarasiIndex > 1)
 					{
-						var oncekiSinifBilgisi = sonIkiDonemBilgileri[1]; // Bir önceki dönemin sınıfı
-						if (!string.IsNullOrEmpty(oncekiSinifBilgisi))
+						oncekiSinifOgrenciIndex = $"{mevcutSinifNumarasiIndex - 1}. Sınıf";
+					}
+					else
+					{
+						oncekiSinifOgrenciIndex = "1. Sınıf";
+					}
+
+					if (!string.IsNullOrEmpty(oncekiSinifOgrenciIndex))
+					{
+						// Sınıf tekrarı yapan öğrenci için sınıfını bir önceki sınıfa düşür
+						if (user.Sinif != oncekiSinifOgrenciIndex)
 						{
-							// Sınıf tekrarı yapan öğrenci için sınıfını bir önceki sınıfa düşür
-							if (user.Sinif != oncekiSinifBilgisi)
+							user.Sinif = oncekiSinifOgrenciIndex;
+							try
 							{
-								user.Sinif = oncekiSinifBilgisi;
-								try
-								{
-									await _userManager.UpdateAsync(user);
-									await _context.SaveChangesAsync();
-								}
-								catch { }
+								await _userManager.UpdateAsync(user);
+								await _context.SaveChangesAsync();
 							}
+							catch { }
 						}
 					}
 				}
@@ -1050,48 +1058,28 @@ namespace Obs.Controllers
 					var hesaplananSinif = $"{hesaplananSinifNumarasi}. Sınıf";
 					var mevcutSinifNumarasi = ParseSinif(user.Sinif);
 					
-					// ÖNEMLİ: Sınıf tekrarı kontrolü - Eğer öğrenci sınıf tekrarı yapıyorsa, sınıfını bir önceki sınıfa düşür
-					var donemTekrarGerekliKontrol = CheckDonemTekrar(user.Id);
-					string? oncekiSinifBilgisi = null;
+					// ÖNEMLİ: Sınıf tekrarı kontrolü - Artık veritabanındaki AkademikDurum alanını kullanıyoruz
+					bool donemTekrarGerekliKontrol = user.AkademikDurum == "SinifTekrari" || user.AkademikDurum == "Capraz";
 					if (donemTekrarGerekliKontrol)
 					{
-						// Sınıf tekrarı yapan öğrenci için bir önceki sınıfın bilgilerini al
-						var sonIkiDonemBilgileri = GetSonIkiDonemSiniflari(user.Id);
-						if (sonIkiDonemBilgileri != null && sonIkiDonemBilgileri.Count == 2)
+						// Sınıf tekrarı yapıyorsa sınıfını bir düşür (eğer henüz düşürülmediyse)
+						if (hesaplananSinifNumarasi > 1)
 						{
-							oncekiSinifBilgisi = sonIkiDonemBilgileri[1]; // Bir önceki dönemin sınıfı
-							if (!string.IsNullOrEmpty(oncekiSinifBilgisi))
-							{
-								// Sınıf tekrarı yapan öğrenci için sınıfını bir önceki sınıfa düşür
-								hesaplananSinif = oncekiSinifBilgisi;
-								hesaplananSinifNumarasi = ParseSinif(oncekiSinifBilgisi);
-							}
-							else if (hesaplananSinifNumarasi > 1)
-							{
-								// Eğer bir önceki sınıf bilgisi alınamazsa, hesaplanan sınıftan bir düşür
-								hesaplananSinifNumarasi = hesaplananSinifNumarasi - 1;
-								hesaplananSinif = $"{hesaplananSinifNumarasi}. Sınıf";
-							}
-						}
-						else if (hesaplananSinifNumarasi > 1)
-						{
-							// Eğer sınıf bilgisi alınamazsa, hesaplanan sınıftan bir düşür
-							hesaplananSinifNumarasi = hesaplananSinifNumarasi - 1;
+							hesaplananSinifNumarasi--;
 							hesaplananSinif = $"{hesaplananSinifNumarasi}. Sınıf";
 						}
 					}
 					
 					// ÖNEMLİ: Hesaplanan sınıf mevcut sınıftan farklıysa güncelle
-					// Hem yukarı hem aşağı güncelleme yapılabilir (transkripte göre doğru sınıf)
 					if (hesaplananSinifNumarasi != mevcutSinifNumarasi)
 					{
 						user.Sinif = hesaplananSinif;
-							try
-							{
-								await _userManager.UpdateAsync(user);
-								await _context.SaveChangesAsync();
-							}
-							catch { }
+						try
+						{
+							await _userManager.UpdateAsync(user);
+							await _context.SaveChangesAsync();
+						}
+						catch { }
 					}
 				}
 			}
@@ -1141,7 +1129,7 @@ namespace Obs.Controllers
 			double agno = 0.0;
 			try
 			{
-				agno = CalculateAGNO(user.Id);
+				agno = (double)(user.Ortalama ?? 0);
 			}
 			catch
 			{
@@ -1567,14 +1555,11 @@ namespace Obs.Controllers
 			// ÖNEMLİ: Aktif dönemdeki TÜM derslerin notları açıklandıysa VE geçmiş dönemlerde harf notu olan dersler varsa kontrol yap
 			if (tumDerslerinNotlariAciklandiMi && ogrencininTumKayitlari.Any())
 			{
-				// Dönem tekrar kontrolü
-				donemTekrarGerekli = CheckDonemTekrar(user.Id);
+				// Artık veritabanındaki AkademikDurum alanını kullanıyoruz (Trigger tarafından otomatik güncelleniyor)
+				donemTekrarGerekli = user.AkademikDurum == "SinifTekrari" || user.AkademikDurum == "Capraz";
 				
-				// Çapraza kalma kontrolü (sadece dönem tekrarı gerekiyorsa kontrol et)
-				if (donemTekrarGerekli)
-				{
-					caprazaKaldiMi = CheckCaprazaKalma(user.Id);
-				}
+				// Çapraza kalma kontrolü
+				caprazaKaldiMi = user.AkademikDurum == "Capraz";
 			}
 			
 			// Sadece dönem tekrarı gerekiyorsa VE tüm derslerin notları açıklandıysa uyarıyı göster
@@ -1589,22 +1574,14 @@ namespace Obs.Controllers
 			// Çapraza kalma durumunda da bir önceki sınıfın bilgilerini al
 			if ((donemTekrarGerekli || caprazaKaldiMi) && tumDerslerinNotlariAciklandiMi)
 			{
-				// Sınıf tekrarı veya çapraza kalma durumunda bir önceki sınıfın bilgilerini al
-				var sonIkiDonemBilgileri = GetSonIkiDonemSiniflari(user.Id);
-				if (sonIkiDonemBilgileri.Count == 2)
+				var mevcutSinifNumarasiDersAlma = ParseSinif(user.Sinif);
+				if (mevcutSinifNumarasiDersAlma > 1)
 				{
-					oncekiSinifBilgisiDersAlma = sonIkiDonemBilgileri[1]; // Bir önceki dönemin sınıfı
-					// ÖNEMLİ: Bir önceki sınıfın derslerini gösterirken hedef döneme ait olanları göstereceğiz
-					// Örneğin: 1. sınıf Bahar'da FF aldıysa, 2. sınıf Bahar'da bu dersleri göster
+					oncekiSinifBilgisiDersAlma = $"{mevcutSinifNumarasiDersAlma - 1}. Sınıf";
 				}
-				// Eğer sonIkiDonemBilgileri'den oncekiSinif alınamazsa, sınıf numarasını bir azalt
-				if (string.IsNullOrEmpty(oncekiSinifBilgisiDersAlma))
+				else
 				{
-					var mevcutSinifNumarasi = ParseSinif(user.Sinif);
-					if (mevcutSinifNumarasi > 1)
-					{
-						oncekiSinifBilgisiDersAlma = $"{mevcutSinifNumarasi - 1}. Sınıf";
-					}
+					oncekiSinifBilgisiDersAlma = "1. Sınıf";
 				}
 			}
 			
@@ -1619,24 +1596,26 @@ namespace Obs.Controllers
 			var donemTekrarGerekliGecmisNotlaraGore = false;
 			if (ogrencininTumKayitlari.Any())
 			{
-				donemTekrarGerekliGecmisNotlaraGore = CheckDonemTekrar(user.Id);
+				donemTekrarGerekliGecmisNotlaraGore = user.AkademikDurum == "SinifTekrari" || user.AkademikDurum == "Capraz";
 			}
 			
 			// Eğer geçmiş notlara göre sınıf tekrarı gerekiyorsa, oncekiSinif'i belirle
 			if (donemTekrarGerekliGecmisNotlaraGore && string.IsNullOrEmpty(oncekiSinifBilgisiDersAlma))
 			{
-				var sonIkiDonemBilgileri = GetSonIkiDonemSiniflari(user.Id);
-				if (sonIkiDonemBilgileri.Count == 2)
+				// Bir önceki sınıfın bilgilerini al (Sınıf tekrarı olduğu için mevcut sınıfın bir altını alıyoruz)
+				var mevcutSinifNumarasiDonemTekrarIndex = ParseSinif(user.Sinif);
+				string? oncekiSinifDonemTekrarIndex = null;
+				if (mevcutSinifNumarasiDonemTekrarIndex > 1)
 				{
-					oncekiSinifBilgisiDersAlma = sonIkiDonemBilgileri[1];
+					oncekiSinifDonemTekrarIndex = $"{mevcutSinifNumarasiDonemTekrarIndex - 1}. Sınıf";
 				}
-				if (string.IsNullOrEmpty(oncekiSinifBilgisiDersAlma))
+				
+				// Bu kısım, user.Sinif'i güncelleme mantığına işaret ediyor, ancak burada sadece oncekiSinifBilgisiDersAlma'yı ayarlamalıyız.
+				// user.Sinif'in güncellenmesi başka bir yerde veya farklı bir mantıkla yapılmalı.
+				// Burada sadece ders alma ekranında gösterilecek sınıfı belirliyoruz.
+				if (!string.IsNullOrEmpty(oncekiSinifDonemTekrarIndex))
 				{
-					var mevcutSinifNumarasi = ParseSinif(user.Sinif);
-					if (mevcutSinifNumarasi > 1)
-					{
-						oncekiSinifBilgisiDersAlma = $"{mevcutSinifNumarasi - 1}. Sınıf";
-					}
+					oncekiSinifBilgisiDersAlma = oncekiSinifDonemTekrarIndex;
 				}
 			}
 			
@@ -1795,9 +1774,21 @@ namespace Obs.Controllers
 			
 			var tumDersler = tumDerslerDb
 				.Where(d => {
+					var dersAdiTrimmed = d.DersAdi?.Trim() ?? "";
+
+					// ÖNEMLİ: "Otomata Teorisi" için özel düzeltme
+					// Veritabanında yanlışlıkla Güz (Donem=1) olarak kayıtlı olabilir
+					// Ancak bu ders kesinlikle Bahar (Donem=2) dersidir
+					// Bu yüzden Bahar döneminde isek ve ders bu ise, Donem kontrolünü atla
+					if (hedefDonem == 2 && dersAdiTrimmed.Equals("Otomata Teorisi", StringComparison.OrdinalIgnoreCase))
+					{
+						return !d.DersAdi.StartsWith("Ders ") && 
+						       !(d.DersAdi.Length <= 5 && Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")) &&
+						       !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase);
+					}
+
 					// ÖNEMLİ: "Kontrol Sistemleri" ve "Algoritmaların Tasarımı ve Analizi" için özel kontrol
 					// Bu dersler Bahar dönemi için olmalı ama IsDersDonemeUygun kontrolü yanlış sonuç verebilir
-					var dersAdiTrimmed = d.DersAdi?.Trim() ?? "";
 					var isKontrolSistemleri = dersAdiTrimmed.Contains("Kontrol Sistemleri", StringComparison.OrdinalIgnoreCase);
 					var isAlgoritmaTasarimi = dersAdiTrimmed.Contains("Algoritmaların Tasarımı", StringComparison.OrdinalIgnoreCase) || 
 					                           dersAdiTrimmed.Contains("Algoritma Tasarımı", StringComparison.OrdinalIgnoreCase);
@@ -1816,12 +1807,53 @@ namespace Obs.Controllers
 					return !d.DersAdi.StartsWith("Ders ") && 
 					       !(d.DersAdi.Length <= 5 && Regex.IsMatch(d.DersAdi, @"^\d+\.\d+$")) &&
 					       !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase) &&
+				           // ÖNEMLİ: Otomata Teorisi Güz döneminde (hedefDonem=1) veritabanında var olsa bile gösterilmemeli
+				           // Çünkü yukarıdaki özel blok ile Bahar'da gösterdik
+				           !(hedefDonem == 1 && dersAdiTrimmed.Equals("Otomata Teorisi", StringComparison.OrdinalIgnoreCase)) &&
 				           d.Donem == hedefDonem &&
 					       (d.IsSecmeli || IsDersDonemeUygun(d.DersAdi, hedefDonem, sinifNumarasiForFilter));
 				})
 				.OrderByDescending(d => d.IsSecmeli)
 				.ThenBy(d => d.DersAdi)
 				.ToList();
+
+			// GÜVENLİK KONTROLÜ: "Otomata Teorisi" ve "Bilgisayar Organizasyonu" dersleri listede yoksa zorla ekle
+			// Veritabanında Bölüm adı farklı olabilir veya başka bir filtreye takılmış olabilir
+			// ÖNEMLİ: gosterilecekSinif yanlış hesaplanmış olabilir (örn: 1. Sınıf), bu yüzden user.Sinif kontrolü de ekliyoruz
+			if (hedefDonem == 2 && (gosterilecekSinif == "2. Sınıf" || user.Sinif == "2. Sınıf"))
+			{
+				// İsim kontrolünü Contains ile yap (boşluk vs. hatası olmasın)
+				var otomataVarMi = tumDersler.Any(d => d.DersAdi.Contains("Otomata", StringComparison.OrdinalIgnoreCase));
+				if (!otomataVarMi)
+				{
+					// Veritabanından isme göre bul (Bölüm ve Dönem filtresi olmadan)
+					// "Otomata" içeren herhangi bir 2. Sınıf dersini getir
+					var kayipOtomata = await _context.DersProgramlari
+						.Where(d => d.Sinif == "2. Sınıf" && 
+						           d.DersAdi.Contains("Otomata"))
+						.FirstOrDefaultAsync();
+						
+					if (kayipOtomata != null)
+					{
+						tumDersler.Add(kayipOtomata);
+					}
+				}
+				
+				// Bilgisayar Organizasyonu ve Tasarımı için de kontrol
+				var orgVarMi = tumDersler.Any(d => d.DersAdi.Contains("Bilgisayar Organizasyonu", StringComparison.OrdinalIgnoreCase));
+				if (!orgVarMi)
+				{
+					var kayipOrg = await _context.DersProgramlari
+						.Where(d => d.Sinif == "2. Sınıf" && 
+						           d.DersAdi.Contains("Bilgisayar Organizasyonu"))
+						.FirstOrDefaultAsync();
+						
+					if (kayipOrg != null)
+					{
+						tumDersler.Add(kayipOrg);
+					}
+				}
+			}
 
 			// ÖNEMLİ: Sınıf tekrarı yapan öğrenciler için bir önceki sınıfın derslerini göster
 			// FF ve DD dersleri zorunlu, yüksek not verdiği dersleri opsiyonel alabilir
@@ -1894,12 +1926,26 @@ namespace Obs.Controllers
 					           !Regex.IsMatch(d.DersAdi, @"^\d+\.\s*Sınıf\s+Ders\s+\d+-\d+", RegexOptions.IgnoreCase))
 					.ToList();
 
-				// Sınıf tekrarı yapan öğrenci için: FF dersleri + yüksek not verdiği dersleri göster
-				tumDersler = sinifTekrariFFDersleri.Concat(sinifTekrariYuksekNotDersleri)
+				// Sınıf tekrarı yapan öğrenci için: 
+				// 1. FF ve DD dersleri (Zorunlu)
+				// 2. Hiç almadığı dersler (Zorunlu)
+				// 3. Yüksek not verdiği dersler (Opsiyonel)
+				
+				// Mevcut tumDersler zaten o sınıfın tüm derslerini içeriyor (veritabanından çekildi)
+				// Sadece sıralamayı düzenleyelim: FF/DD -> Hiç alınmayan -> Yüksek notlu
+				
+				var ffDersIdleri = sinifTekrariFFDersleri.Select(d => d.Id).ToHashSet();
+				var yuksekNotDersIdleri = sinifTekrariYuksekNotDersleri.Select(d => d.Id).ToHashSet();
+				
+				tumDersler = tumDersler
 					.DistinctBy(d => d.DersAdi)
-					.OrderByDescending(d => sinifTekrariFFDersleri.Any(ff => ff.DersAdi == d.DersAdi)) // FF dersleri önce
-					.ThenBy(d => d.DersAdi)
+					.OrderByDescending(d => ffDersIdleri.Contains(d.Id)) // FF dersleri en üstte
+					.ThenByDescending(d => !ffDersIdleri.Contains(d.Id) && !yuksekNotDersIdleri.Contains(d.Id)) // Hiç alınmayanlar ikinci sırada
+					.ThenBy(d => d.DersAdi) // İsme göre sırala
 					.ToList();
+
+				// Eski kod: Sadece alınanları gösteriyordu (HATA: Hiç alınmayan dersler kayboluyordu)
+				// tumDersler = sinifTekrariFFDersleri.Concat(sinifTekrariYuksekNotDersleri)...
 				
 				ViewBag.SinifTekrariFFDersleri = sinifTekrariFFDersleri.Select(d => d.Id).ToHashSet();
 				ViewBag.SinifTekrariYuksekNotDersleri = sinifTekrariYuksekNotDersleri.Select(d => d.Id).ToHashSet();
@@ -1929,8 +1975,14 @@ namespace Obs.Controllers
 			sinifNumarasi = user.Sinif == "1. Sınıf" ? 1 : user.Sinif == "2. Sınıf" ? 2 : user.Sinif == "3. Sınıf" ? 3 : 4;
 			
 			var hedefDonemAlttanDersler = tumAlttanDersler.Where(k => k.Donem == hedefDonem).ToList();
-			// 1. sınıf öğrencileri üstten ders alamaz, 2. sınıf ve üzeri AGNO >= 2.50 ve alttan ders yoksa üstten ders alabilir
-			var usttenDersAlabilir = sinifNumarasi > 1 && agno >= 2.50 && !tumAlttanDersler.Any(); // Tüm alttan dersler kontrol edilir
+			
+			// ÖNEMLİ: FF notu olan öğrenciler üstten ders alamaz
+			// Öğrencinin geçmemiş (FF) dersi var mı kontrol et
+			// GetAlttanDersler zaten geçilmemiş FF derslerini döndürüyor, bu yüzden bu kontrol yeterli
+			var ffDersiVarMi = tumAlttanDersler.Any();
+			
+			// 1. sınıf öğrencileri üstten ders alamaz, 2. sınıf ve üzeri AGNO >= 2.50 ve FF dersi yoksa üstten ders alabilir
+			var usttenDersAlabilir = sinifNumarasi > 1 && agno >= 2.50 && !ffDersiVarMi;
 			ViewBag.UsttenDersAlabilir = usttenDersAlabilir;
 
 			// Üstten dersler (bir üst sınıfın dersleri)
@@ -2613,9 +2665,9 @@ namespace Obs.Controllers
 			}
 			
 
-			// Dönem tekrar kontrolü
-			var donemTekrarGerekli = CheckDonemTekrar(user.Id);
-			var caprazaKaldiMi = CheckCaprazaKalma(user.Id);
+			// Akademik durum kontrolü - Veritabanındaki hazır alanı kullan
+			var donemTekrarGerekli = user.AkademikDurum == "SinifTekrari" || user.AkademikDurum == "Capraz";
+			var caprazaKaldiMi = user.AkademikDurum == "Capraz";
 			
 			// Çapraza kalma kontrolü
 			if (caprazaKaldiMi)
@@ -2669,20 +2721,12 @@ namespace Obs.Controllers
 						.Where(d => tumSecilenIdsDonemTekrar.Contains(d.Id))
 						.ToListAsync();
 
-					// Bir önceki sınıfın bilgilerini al
-					var sonIkiDonemBilgileri = GetSonIkiDonemSiniflari(user.Id);
+					// Bir önceki sınıfın bilgilerini al (Sınıf tekrarı olduğu için mevcut sınıfın bir altını alıyoruz)
+					var mevcutSinifNumarasi = ParseSinif(user.Sinif);
 					string? oncekiSinifDonemTekrar = null;
-					if (sonIkiDonemBilgileri.Count == 2)
+					if (mevcutSinifNumarasi > 1)
 					{
-						oncekiSinifDonemTekrar = sonIkiDonemBilgileri[1];
-					}
-					if (string.IsNullOrEmpty(oncekiSinifDonemTekrar))
-					{
-						var mevcutSinifNumarasi = ParseSinif(user.Sinif);
-						if (mevcutSinifNumarasi > 1)
-						{
-							oncekiSinifDonemTekrar = $"{mevcutSinifNumarasi - 1}. Sınıf";
-						}
+						oncekiSinifDonemTekrar = $"{mevcutSinifNumarasi - 1}. Sınıf";
 					}
 
 					// FF ve DD dersleri zorunlu kontrolü
@@ -2747,7 +2791,7 @@ namespace Obs.Controllers
 			var zorunluSecmeliSayisi = sinifNumarasi >= 3 ? 3 : 0;
 
 			// AGNO ve alttan ders kontrolü
-			var agno = CalculateAGNO(user.Id);
+			var agno = (double)(user.Ortalama ?? 0);
 			var tumAlttanDersler = await GetAlttanDersler(user.Id);
 			
 			// FF derslerin ders programı bilgilerini getir (tüm alttan dersler için)
@@ -2834,12 +2878,13 @@ namespace Obs.Controllers
 				}
 			}
 
-			// Üstten ders alma kontrolü (MADDE 15/4: AGNO >= 2.50 ve alttan ders yoksa)
+			// Üstten ders alma kontrolü (MADDE 15/4: AGNO >= 2.50 ve FF dersi yoksa)
 			// ÖNEMLİ: 1. sınıf öğrencileri hiçbir şartta üstten ders alamaz
-			// Alttan dersi olan hiç kimse üstten ders alamaz (sadece hedef dönem değil, tüm alttan dersler kontrol edilir)
+			// ÖNEMLİ: FF notu olan öğrenciler üstten ders alamaz
 			// sinifNumarasi zaten yukarıda tanımlı (satır 1353)
-			// 1. sınıf öğrencileri üstten ders alamaz, 2. sınıf ve üzeri AGNO >= 2.50 ve alttan ders yoksa üstten ders alabilir
-			var usttenDersAlabilir = sinifNumarasi > 1 && agno >= 2.50 && !tumAlttanDersler.Any(); // Tüm alttan dersler kontrol edilir
+			// 1. sınıf öğrencileri üstten ders alamaz, 2. sınıf ve üzeri AGNO >= 2.50 ve FF dersi yoksa üstten ders alabilir
+			var ffDersiVarMi = tumAlttanDersler.Any(); // Geçmemiş FF dersi var mı kontrol et
+			var usttenDersAlabilir = sinifNumarasi > 1 && agno >= 2.50 && !ffDersiVarMi;
 			// Helper method: Seçilen dersleri TempData'ya ekle (tüm hata durumlarında kullanılacak)
 			void SaveSelectedDersIds()
 			{
@@ -2856,7 +2901,7 @@ namespace Obs.Controllers
 				}
 				else if (tumAlttanDersler.Any())
 				{
-					TempData["Error"] = "Alttan dersiniz bulunduğu için üstten ders alamazsınız. Önce alttan derslerinizi tamamlamalısınız.";
+					TempData["Error"] = "FF notu olan dersiniz bulunduğu için üstten ders alamazsınız. Önce FF derslerinizi geçmelisiniz.";
 				}
 				else
 				{
@@ -2900,18 +2945,10 @@ namespace Obs.Controllers
 			if (donemTekrarGerekli && !caprazaKaldiMi)
 			{
 				// Sınıf tekrarı yapan öğrenci için bir önceki sınıfın zorunlu derslerini kontrol et
-				var sonIkiDonemBilgileri = GetSonIkiDonemSiniflari(user.Id);
-				if (sonIkiDonemBilgileri.Count == 2)
+				var mevcutSinifNumarasiDonemTekrar = ParseSinif(user.Sinif);
+				if (mevcutSinifNumarasiDonemTekrar > 1)
 				{
-					zorunluDerslerSinifi = sonIkiDonemBilgileri[1];
-				}
-				else
-				{
-					var mevcutSinifNumarasi = ParseSinif(user.Sinif);
-					if (mevcutSinifNumarasi > 1)
-					{
-						zorunluDerslerSinifi = $"{mevcutSinifNumarasi - 1}. Sınıf";
-					}
+					zorunluDerslerSinifi = $"{mevcutSinifNumarasiDonemTekrar - 1}. Sınıf";
 				}
 			}
 			
@@ -3228,12 +3265,12 @@ namespace Obs.Controllers
 			if (selectedUsttenDersIds != null && selectedUsttenDersIds.Any())
 			{
 				// Üstten ders alabilir mi kontrol et
-				double agnoPost = CalculateAGNO(user.Id);
+				double agnoPost = (double)(user.Ortalama ?? 0);
 				int sinifNumarasiPost = user.Sinif == "1. Sınıf" ? 1 : user.Sinif == "2. Sınıf" ? 2 : user.Sinif == "3. Sınıf" ? 3 : 4;
-				var tumAlttanDerslerPost = await _context.OgrenciDersKayitlari
-					.Where(k => k.StudentId == user.Id && k.HarfNotu == "FF")
-					.ToListAsync();
-				bool usttenDersAlabilirPost = sinifNumarasiPost > 1 && agnoPost >= 2.50 && !tumAlttanDerslerPost.Any();
+				// FF notu olan öğrenciler üstten ders alamaz - GetAlttanDersler kullan (geçilmemiş FF derslerini döndürür)
+				var tumAlttanDerslerPost = await GetAlttanDersler(user.Id);
+				var ffDersiVarMiPost = tumAlttanDerslerPost.Any();
+				bool usttenDersAlabilirPost = sinifNumarasiPost > 1 && agnoPost >= 2.50 && !ffDersiVarMiPost;
 				
 				if (usttenDersAlabilirPost)
 				{
@@ -3488,7 +3525,8 @@ namespace Obs.Controllers
 			var baharDersleri2Sinif = new[] 
 			{ 
 				"Olasılık ve İstatistik", "Bilgisayar Organizasyonu ve Tasarımı", "Otomata Teorisi", 
-				"Web Programlama", "Elektronik Devreler", "Sinyaller ve Sistemler"
+				"Web Programlama", "Elektronik Devreler", "Sinyaller ve Sistemler",
+				"Bilgisayar Organizasyonu ve Tasarım" // SeedData'da bu isimle kayıtlı olabilir
 			};
 			
 			// 3. Sınıf Güz dersleri
@@ -3611,8 +3649,8 @@ namespace Obs.Controllers
 			// Örnek: Sistem 2020 gösteriyor, öğrenci 2. sınıf -> 2020 - (2-1) = 2019
 			var baslangicYili = aktifYil - (sinifNumarasi - 1);
 
-			// Aktif AGNO hesapla
-			var aktifAGNO = CalculateAGNO(user.Id);
+			// Aktif AGNO - Veritabanındaki hazır veriyi kullan
+			var aktifAGNO = (double)(user.Ortalama ?? 0);
 
 			// Tüm ders kayıtlarını getir (harf notu olanlar + vize/final notu olanlar)
 			// ÖNEMLİ: Hem harf notu olan hem de vize/final notu olan tüm kayıtları göster
@@ -3640,11 +3678,15 @@ namespace Obs.Controllers
 				.ThenByDescending(g => g.Key.Donem)
 				.ToList();
 
-			// Genel AGNO hesapla
-			var genelAGNO = CalculateAGNO(user.Id);
+			// Genel AGNO - Veritabanındaki hazır veriyi kullan
+			var genelAGNO = (double)(user.Ortalama ?? 0);
 			
-			// Dönem bazında AGNO hesapla
-			var donemAGNOLari = CalculateDonemBazindaAGNO(user.Id);
+			// Dönem bazında AGNO - Veritabanındaki hazır verileri kullan
+			var donemAGNOLari = await _context.OgrenciDonemAGNOLari
+				.Where(a => a.StudentId == user.Id)
+				.OrderByDescending(a => a.AkademikYil)
+				.ThenByDescending(a => a.Donem)
+				.ToDictionaryAsync(a => (a.AkademikYil, a.Donem), a => (double)a.AGNO);
 
 			// Öğrenci bilgilerini ViewBag'e ekle
 			ViewBag.OgrenciNo = ogrenciNo;
@@ -3672,81 +3714,6 @@ namespace Obs.Controllers
 		protected async Task<(int AkademikYil, int Donem)> GetAktifDonemAsync()
 		{
 			return await _sistemTarihiService.GetAktifDonemAsync();
-		}
-
-		// Dönem bazında kümülatif AGNO hesaplama (her dönem için o döneme kadar olan tüm derslerden)
-		private Dictionary<(int AkademikYil, int Donem), double> CalculateDonemBazindaAGNO(string studentId)
-		{
-			var tumKayitlar = _context.OgrenciDersKayitlari
-				.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
-				.ToList();
-
-			if (!tumKayitlar.Any())
-			{
-				return new Dictionary<(int, int), double>();
-			}
-
-			var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
-			var dersProgramlari = _context.DersProgramlari
-				.Where(d => dersProgramiIds.Contains(d.Id))
-				.ToList();
-
-			var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
-
-			// Dönemlere göre grupla
-			var donemGruplari = tumKayitlar
-				.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-				.GroupBy(k => new { k.AkademikYil, k.Donem })
-				.OrderBy(g => g.Key.AkademikYil)
-				.ThenBy(g => g.Key.Donem)
-				.ToList();
-
-			var donemAGNOLari = new Dictionary<(int, int), double>();
-
-			// Her dönem için kümülatif AGNO hesapla (o döneme kadar olan tüm derslerden)
-			foreach (var donemGrup in donemGruplari)
-			{
-				var donemTarihi = new { donemGrup.Key.AkademikYil, donemGrup.Key.Donem };
-				
-				// Bu döneme kadar olan TÜM kayıtları al (kümülatif)
-				var buDonemeKadarKayitlar = tumKayitlar
-					.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-					.Where(k => 
-						k.AkademikYil < donemTarihi.AkademikYil || 
-						(k.AkademikYil == donemTarihi.AkademikYil && k.Donem <= donemTarihi.Donem))
-					.ToList();
-
-				// Aynı ders için tekrar alınanları filtrele (en son not geçerli)
-				var dersAdiGruplari = buDonemeKadarKayitlar
-					.GroupBy(k => dersMap[k.DersProgramiId].DersAdi)
-					.ToList();
-
-				var sonKayitlar = dersAdiGruplari
-					.Select(g => g.OrderByDescending(k => k.AkademikYil)
-						.ThenByDescending(k => k.Donem)
-						.ThenByDescending(k => k.KayitTarihi)
-						.First())
-					.ToList();
-
-				double toplamPuan = 0.0;
-				int toplamKredi = 0;
-
-				foreach (var kayit in sonKayitlar)
-				{
-					var harfNotuPuan = HarfNotuToPuan(kayit.HarfNotu);
-					if (harfNotuPuan.HasValue)
-					{
-						toplamPuan += harfNotuPuan.Value * kayit.Kredi;
-						toplamKredi += kayit.Kredi;
-					}
-				}
-
-				// Kümülatif AGNO hesapla (bu döneme kadar olan tüm derslerden)
-				var kumulatifAGNO = toplamKredi > 0 ? Math.Round(toplamPuan / toplamKredi, 2, MidpointRounding.AwayFromZero) : 0.0;
-				donemAGNOLari[(donemGrup.Key.AkademikYil, donemGrup.Key.Donem)] = kumulatifAGNO;
-			}
-
-			return donemAGNOLari;
 		}
 
 		// AGNO (Ağırlıklı Genel Not Ortalaması) hesaplama - Yönetmelik MADDE 28'e göre
@@ -3944,267 +3911,6 @@ namespace Obs.Controllers
 			
 			return gecerliFFKayitlari;
 		}
-
-		// Çapraza kalma kontrolü
-		// Son 2 dönem FARKLI YILLARDA ve farklı sınıflarda ve her ikisinde de AGNO < 2.00 ise çapraza kalır
-		// ÖNEMLİ: Aynı yıl içinde (Güz ve Bahar) AGNO < 2.00 ise → Sınıf Tekrarı (çapraza değil)
-		private bool CheckCaprazaKalma(string studentId)
-		{
-			try
-			{
-				var donemTekrarGerekli = CheckDonemTekrar(studentId);
-				if (!donemTekrarGerekli)
-					return false;
-
-				// Son 2 dönemin akademik yıl ve sınıf bilgilerini al
-				var tumKayitlar = _context.OgrenciDersKayitlari
-					.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
-					.ToList();
-
-				if (tumKayitlar == null || tumKayitlar.Count < 2)
-					return false;
-
-				var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
-				if (!dersProgramiIds.Any())
-					return false;
-
-				var dersProgramlari = _context.DersProgramlari
-					.Where(d => dersProgramiIds.Contains(d.Id))
-					.ToList();
-
-				if (dersProgramlari == null || !dersProgramlari.Any())
-					return false;
-
-				var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
-
-				// Dönemlere göre grupla
-				var donemGruplari = tumKayitlar
-					.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-					.GroupBy(k => new { k.AkademikYil, k.Donem })
-					.OrderByDescending(g => g.Key.AkademikYil)
-					.ThenByDescending(g => g.Key.Donem)
-					.ToList();
-
-				if (donemGruplari == null || donemGruplari.Count < 2)
-					return false;
-
-				// Son 2 dönemin bilgilerini al
-				var sonDonem = donemGruplari[0];
-				var oncekiDonem = donemGruplari[1];
-
-				if (sonDonem == null || oncekiDonem == null)
-					return false;
-
-				// ÖNEMLİ: Aynı yıl içinde ise (Güz ve Bahar) → Sınıf Tekrarı, çapraza değil
-				if (sonDonem.Key.AkademikYil == oncekiDonem.Key.AkademikYil)
-				{
-					// Aynı yıl içinde → Sınıf Tekrarı, çapraza değil
-					return false;
-				}
-
-				// Farklı yıllarda → Sınıf bilgilerini kontrol et
-				var sonIkiDonemSiniflari = GetSonIkiDonemSiniflari(studentId);
-				if (sonIkiDonemSiniflari == null || sonIkiDonemSiniflari.Count != 2)
-					return false;
-
-				var sonDonemSinifi = sonIkiDonemSiniflari[0];
-				var oncekiDonemSinifi = sonIkiDonemSiniflari[1];
-
-				// Farklı yıllarda VE farklı sınıflarda iki dönem üst üste 2 altında → Çapraza kalır
-				return !string.IsNullOrEmpty(sonDonemSinifi) && 
-				       !string.IsNullOrEmpty(oncekiDonemSinifi) && 
-				       sonDonemSinifi != oncekiDonemSinifi;
-			}
-			catch
-			{
-				// Hata durumunda güvenli tarafta kal - çapraza kalma yok
-				return false;
-			}
-		}
-
-		// Son 2 dönemin sınıf bilgilerini getir
-		private List<string?> GetSonIkiDonemSiniflari(string studentId)
-		{
-			var tumKayitlar = _context.OgrenciDersKayitlari
-				.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
-				.ToList();
-
-			if (tumKayitlar.Count < 2)
-			{
-				return new List<string?>();
-			}
-
-			// Ders programı bilgilerini getir
-			var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
-			var dersProgramlari = _context.DersProgramlari
-				.Where(d => dersProgramiIds.Contains(d.Id))
-				.ToList();
-
-			var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
-
-			// Dönemlere göre grupla
-			var donemGruplari = tumKayitlar
-				.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-				.GroupBy(k => new { k.AkademikYil, k.Donem })
-				.OrderByDescending(g => g.Key.AkademikYil)
-				.ThenByDescending(g => g.Key.Donem)
-				.ToList();
-
-			if (donemGruplari.Count < 2)
-			{
-				return new List<string?>();
-			}
-
-			var sonIkiDonemSiniflari = new List<string?>();
-
-			for (int i = 0; i < Math.Min(2, donemGruplari.Count); i++)
-			{
-				var donem = donemGruplari[i];
-				var donemKayitlari = donem.ToList();
-
-				// Aynı ders için tekrar alınanları filtrele (en son not geçerli)
-				var dersAdiGruplari = donemKayitlari
-					.GroupBy(k => dersMap[k.DersProgramiId].DersAdi)
-					.ToList();
-
-				var sonKayitlar = dersAdiGruplari
-					.Select(g => g.OrderByDescending(k => k.KayitTarihi).First())
-					.ToList();
-
-				// Bu dönemde öğrencinin hangi sınıfta olduğunu belirle
-				// En çok aldığı derslerin sınıfına bakarak belirle
-				var sinifSayilari = new Dictionary<string, int>();
-				foreach (var kayit in sonKayitlar)
-				{
-					if (dersMap.ContainsKey(kayit.DersProgramiId))
-					{
-						var dersSinifi = dersMap[kayit.DersProgramiId].Sinif;
-						if (!string.IsNullOrEmpty(dersSinifi))
-						{
-							if (!sinifSayilari.ContainsKey(dersSinifi))
-								sinifSayilari[dersSinifi] = 0;
-							sinifSayilari[dersSinifi]++;
-						}
-					}
-				}
-
-				// En çok ders alınan sınıfı bul
-				var donemSinifi = sinifSayilari.Any() 
-					? sinifSayilari.OrderByDescending(s => s.Value).First().Key 
-					: null;
-				
-				sonIkiDonemSiniflari.Add(donemSinifi);
-			}
-
-			return sonIkiDonemSiniflari;
-		}
-
-		// Son 2 dönemin AGNO'sunu kontrol et (MADDE 29: Başarısızlık durumu)
-		// En son AGNO ve bir önceki AGNO < 2.00 ise başarısız duruma düşer
-		private bool CheckDonemTekrar(string studentId)
-		{
-			try
-			{
-				// Tüm kayıtları getir (harf notu olanlar)
-				var tumKayitlar = _context.OgrenciDersKayitlari
-					.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
-					.ToList();
-
-				if (tumKayitlar.Count < 2)
-				{
-					return false;
-				}
-
-				// Ders programı bilgilerini getir
-				var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
-				var dersProgramlari = _context.DersProgramlari
-					.Where(d => dersProgramiIds.Contains(d.Id))
-					.ToList();
-
-				var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
-
-				// Dönemlere göre grupla (sadece hangi dönemlerde harf notu girildiğini bulmak için)
-				var donemGruplari = tumKayitlar
-					.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-					.GroupBy(k => new { k.AkademikYil, k.Donem })
-					.OrderByDescending(g => g.Key.AkademikYil)
-					.ThenByDescending(g => g.Key.Donem)
-					.ToList();
-
-				if (donemGruplari.Count < 2)
-				{
-					return false;
-				}
-
-				// Son 2 dönemdeki kümülatif AGNO'ları hesapla
-				// Her dönem sonunda, o döneme kadar olan TÜM derslerden AGNO hesaplanır
-				var sonIkiDonemKumulatifAGNO = new List<double>();
-
-				for (int i = 0; i < Math.Min(2, donemGruplari.Count); i++)
-				{
-					var donem = donemGruplari[i];
-					var donemTarihi = new { donem.Key.AkademikYil, donem.Key.Donem };
-					
-					// Bu döneme kadar olan TÜM kayıtları al (kümülatif)
-					var buDonemeKadarKayitlar = tumKayitlar
-						.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-						.Where(k => 
-							k.AkademikYil < donemTarihi.AkademikYil || 
-							(k.AkademikYil == donemTarihi.AkademikYil && k.Donem <= donemTarihi.Donem))
-						.ToList();
-
-					// Aynı ders için tekrar alınanları filtrele (en son not geçerli)
-					var dersAdiGruplari = buDonemeKadarKayitlar
-						.GroupBy(k => dersMap[k.DersProgramiId].DersAdi)
-						.ToList();
-
-					var sonKayitlar = dersAdiGruplari
-						.Select(g => g.OrderByDescending(k => k.AkademikYil)
-							.ThenByDescending(k => k.Donem)
-							.ThenByDescending(k => k.KayitTarihi)
-							.First())
-						.ToList();
-
-					// Kümülatif AGNO hesapla (bu döneme kadar olan tüm derslerden)
-					double toplamPuan = 0.0;
-					int toplamKredi = 0;
-
-					foreach (var kayit in sonKayitlar)
-					{
-						var harfNotuPuan = HarfNotuToPuan(kayit.HarfNotu);
-						if (harfNotuPuan.HasValue)
-						{
-							toplamPuan += harfNotuPuan.Value * kayit.Kredi;
-							toplamKredi += kayit.Kredi;
-						}
-					}
-
-					var kumulatifAGNO = toplamKredi > 0 ? Math.Round(toplamPuan / toplamKredi, 2, MidpointRounding.AwayFromZero) : 0.0;
-					sonIkiDonemKumulatifAGNO.Add(kumulatifAGNO);
-				}
-
-				// MADDE 29: Son iki dönemdeki kümülatif AGNO'ların ikisi de < 2.00 ise başarısız
-		// ÖNEMLİ: Aynı sınıfta iki dönem üst üste 2 altında düşmüşse sınıf tekrarı yapmalı
-		// GÜNCELLEME: Sınıf bilgisi dinamik hesaplandığı için (alttan ders alınca sınıf düşük çıkabilir),
-		// sınıf eşitliği kontrolü yanıltıcı olabilir. Sadece AGNO < 2.00 kontrolü yeterli.
-		if (sonIkiDonemKumulatifAGNO.Count == 2)
-		{
-			var herIkiDonemdeDusukMu = sonIkiDonemKumulatifAGNO[0] < 2.00 && sonIkiDonemKumulatifAGNO[1] < 2.00;
-			
-			if (herIkiDonemdeDusukMu)
-			{
-				return true; // İki dönem üst üste 2 altında -> Sınıf tekrarı
-			}
-		}
-
-		return false;
-	}
-	catch
-	{
-		// Hata durumunda güvenli tarafta kal - dönem tekrarı yok
-		return false;
-	}
-}
 
 		// Ders kayıt zamanı kontrolü
 		// Admin ders kayıt zamanını aktif ettiğinde (Aktif = true) ve sistem tarihi ders alma zamanı içindeyse öğrenciler ders seçebilir

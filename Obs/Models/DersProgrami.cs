@@ -51,6 +51,9 @@ namespace Obs.Models
         // Seçmeli ders gruplama için: Aynı seçmeli ders grubundaki iki ders aynı SecmeliGrupId'ye sahip olur
         // Örnek: "Zeki Sistemlere Giriş" ve "Kablosuz Ağlar" aynı SecmeliGrupId'ye sahip olabilir
         public int? SecmeliGrupId { get; set; }
+
+        // Trigger ile otomatik güncellenecek alan
+        public int KayitliOgrenciSayisi { get; set; } = 0;
     }
 }
 

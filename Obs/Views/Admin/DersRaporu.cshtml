@@ -377,8 +377,27 @@
 												<tbody>
 													@foreach (dynamic ders in dersRaporlari)
 													{
+														var isSecmeliGrup = ders.IsSecmeliGrup == true;
+														var grupDersleri = ders.GrupDersleri as System.Collections.IEnumerable;
+														
 														<tr>
-															<td><strong>@ders.DersAdi</strong></td>
+															<td>
+																<strong>@ders.DersAdi</strong>
+																@if (isSecmeliGrup && grupDersleri != null)
+																{
+																	<div style="margin-top: 8px; padding-left: 15px; border-left: 3px solid #ff66b2;">
+																		<small style="color: #666; font-weight: 600; display: block; margin-bottom: 5px;">📚 Bu gruba ait dersler:</small>
+																		<ul style="margin: 0; padding-left: 20px; list-style-type: none;">
+																			@foreach (dynamic grupDers in grupDersleri)
+																			{
+																				<li style="margin-bottom: 3px;">
+																					<small style="color: #888;">• @(grupDers.DersAdi ?? "Bilinmeyen Ders")</small>
+																				</li>
+																			}
+																		</ul>
+																	</div>
+																}
+															</td>
 															<td>
 																<span class="badge bg-primary">@ders.ToplamOgrenciSayisi</span>
 															</td>
@@ -389,10 +408,17 @@
 																<span class="badge bg-danger">@ders.KalanOgrenciSayisi</span>
 															</td>
 															<td>
-																<a asp-action="DersDetay" asp-controller="Admin" asp-route-dersProgramiId="@ders.DersProgramiId" 
-																   class="btn btn-primary btn-sm" style="background-color: #66b3ff; border-color: #66b3ff;">
-																	📋 Detay
-																</a>
+																@if (isSecmeliGrup && grupDersleri != null)
+																{
+																	<small class="text-muted">Grup - Detay için alt derslere bakın</small>
+																}
+																else
+																{
+																	<a asp-action="DersDetay" asp-controller="Admin" asp-route-dersProgramiId="@ders.DersProgramiId" 
+																	   class="btn btn-primary btn-sm" style="background-color: #66b3ff; border-color: #66b3ff;">
+																		📋 Detay
+																	</a>
+																}
 															</td>
 														</tr>
 													}

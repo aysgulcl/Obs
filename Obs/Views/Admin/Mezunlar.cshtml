@@ -1,0 +1,298 @@
+@model List<Obs.Models.ApplicationUser>
+@{
+    ViewData["Title"] = "Mezunlar";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <style>
+        body {
+            background-color: #ffccf2;
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @@keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @@keyframes slideInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .admin-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-header {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            animation: slideInUp 0.6s ease-out;
+        }
+
+        .page-header h1 {
+            color: #333;
+            margin: 0;
+            font-size: 2rem;
+        }
+
+        .back-btn {
+            background-color: #ff66b2;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 5px;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            display: inline-block;
+            margin-bottom: 15px;
+        }
+
+        .back-btn:hover {
+            background-color: #ff3385;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .card {
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            overflow: hidden;
+            animation: slideInUp 0.6s ease-out;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+        }
+
+        .card-header {
+            background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%);
+            color: white;
+            padding: 20px;
+            border: none;
+            font-weight: bold;
+        }
+
+        .card-body {
+            background-color: #ffffff;
+            padding: 30px;
+        }
+
+        .table {
+            margin-bottom: 0;
+        }
+
+        .table thead th {
+            background-color: #f8f9fa;
+            color: #333;
+            font-weight: 600;
+            border-bottom: 2px solid #ff66b2;
+            padding: 15px;
+        }
+
+        .table tbody td {
+            padding: 15px;
+            vertical-align: middle;
+        }
+
+        .table tbody tr {
+            transition: background-color 0.2s ease;
+        }
+
+        .table tbody tr:hover {
+            background-color: #fff5f9;
+        }
+
+        .btn-info {
+            background-color: #17a2b8;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            font-size: 0.9rem;
+        }
+
+        .btn-info:hover {
+            background-color: #138496;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .alert {
+            border-radius: 8px;
+            border: none;
+            padding: 15px 20px;
+            margin-bottom: 20px;
+        }
+
+        .alert-success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .alert-danger {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .alert-info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .badge {
+            padding: 6px 12px;
+            border-radius: 5px;
+            font-size: 0.85rem;
+        }
+
+        .badge-success {
+            background-color: #28a745;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="admin-container">
+        <div class="page-header">
+            <a asp-action="Index" class="back-btn">← Ana Sayfaya Dön</a>
+            <h1>🎓 Mezun Öğrenciler</h1>
+        </div>
+
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success">
+                @TempData["Success"]
+            </div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger">
+                @TempData["Error"]
+            </div>
+        }
+
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0">📋 Mezun Listesi</h6>
+            </div>
+            <div class="card-body">
+                @if (Model != null && Model.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Öğrenci No</th>
+                                    <th>Ad Soyad</th>
+                                    <th>Email</th>
+                                    <th>Mezuniyet Tarihi</th>
+                                    <th>Genel AGNO</th>
+                                    <th>İşlemler</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var user in Model)
+                                {
+                                    var emailParts = user.Email?.Split('@') ?? new string[0];
+                                    var ogrenciNo = "Tanımlı Değil";
+                                    if (emailParts.Length > 0 && emailParts[0].StartsWith("ogrenci", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        var numara = emailParts[0].Substring(7);
+                                        if (string.IsNullOrEmpty(numara))
+                                        {
+                                            ogrenciNo = "0001";
+                                        }
+                                        else
+                                        {
+                                            ogrenciNo = numara.PadLeft(4, '0');
+                                        }
+                                    }
+                                    else if (emailParts.Length > 0)
+                                    {
+                                        ogrenciNo = emailParts[0];
+                                    }
+
+                                    <tr>
+                                        <td><strong>@ogrenciNo</strong></td>
+                                        <td>@(user.Ad ?? "") @(user.Soyad ?? "")</td>
+                                        <td>@(user.Email ?? "-")</td>
+                                        <td>
+                                            @if (user.MezuniyetTarihi.HasValue)
+                                            {
+                                                <span class="badge badge-success">@user.MezuniyetTarihi.Value.ToString("dd.MM.yyyy")</span>
+                                            }
+                                            else
+                                            {
+                                                <span>-</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @{
+                                                var agno = ViewBag.OgrenciAGNOLari as Dictionary<string, (double GenelAGNO, Dictionary<(int Yil, int Donem), double> DonemAGNOLari)>;
+                                                if (agno != null && agno.ContainsKey(user.Id))
+                                                {
+                                                    var genelAGNO = agno[user.Id].GenelAGNO;
+                                                    var agnoColor = genelAGNO >= 2.50 ? "text-success" : (genelAGNO >= 2.00 ? "text-warning" : "text-danger");
+                                                    <strong class="@agnoColor" style="font-size: 1.1rem;">@genelAGNO.ToString("F2")</strong>
+                                                }
+                                                else
+                                                {
+                                                    <span>-</span>
+                                                }
+                                            }
+                                        </td>
+                                        <td>
+                                            <a asp-action="Transkript" asp-route-id="@user.Id" class="btn btn-info">
+                                                📄 Transkript
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-info text-center">
+                        <h5>📭 Henüz mezun olmuş öğrenci bulunmamaktadır.</h5>
+                        <p class="mb-0">Mezun olan öğrenciler burada görüntülenecektir.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

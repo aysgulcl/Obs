@@ -23,8 +23,9 @@ namespace Obs.Migrations
                 "Obs.Scripts.SP_GetDersOgrenciListesi.sql",
                 "Obs.Scripts.TRG_UpdateOgrenciOrtalama.sql",
                 "Obs.Scripts.TRG_UpdateOgrenciDonemAGNO.sql",
-                "Obs.Scripts.TRG_AuditOgrenciDersKayitlari.sql",
-                "Obs.Scripts.TRG_DatabaseAudit.sql",
+                "Obs.Scripts.TRG_UpdateAkademikDurum.sql",
+                "Obs.Scripts.TRG_UpdateDersKayitIstatistikleri.sql",
+                "Obs.Scripts.TRG_PreventRequiredCourseModification.sql",
                 "Obs.Scripts.VW_OgrenciDersDetaylari.sql"
             };
             
@@ -75,10 +76,9 @@ namespace Obs.Migrations
             // Triggers (Table-level)
             migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_UpdateOgrenciOrtalama;");
             migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_UpdateOgrenciDonemAGNO;");
-            migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_AuditOgrenciDersKayitlari;");
-            
-            // Database-level trigger
-            migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_DatabaseAudit ON DATABASE;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_UpdateAkademikDurum;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_UpdateDersKayitIstatistikleri;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS TRG_PreventRequiredCourseModification;");
             
             // View
             migrationBuilder.Sql("DROP VIEW IF EXISTS VW_OgrenciDersDetaylari;");

@@ -20,9 +20,7 @@ namespace Obs.Data
 		public DbSet<OgrenciDonemAGNO> OgrenciDonemAGNOLari { get; set; }
 		public DbSet<SistemTarihi> SistemTarihleri { get; set; }
 		public DbSet<SinavTarihi> SinavTarihleri { get; set; }
-		public DbSet<Ogrenci> Ogrenciler { get; set; }
-		public DbSet<Ogretmen> Ogretmenler { get; set; }
-		public DbSet<SinifDonem> SinifDonemler { get; set; }
+
 
 		protected override void OnModelCreating(ModelBuilder builder)
 		{
@@ -32,8 +30,8 @@ namespace Obs.Data
 			builder.Entity<ApplicationUser>().ToTable("Kullanicilar");
 			builder.Entity<IdentityRole>().ToTable("Roller");
 			builder.Entity<IdentityUserRole<string>>().ToTable("KullaniciRolleri");
-			builder.Entity<IdentityUserClaim<string>>().ToTable("KullaniciTalepleri");
-			builder.Entity<IdentityUserLogin<string>>().ToTable("KullaniciGirisleri");
+			builder.Ignore<IdentityUserClaim<string>>();
+			builder.Ignore<IdentityUserLogin<string>>();
 			builder.Entity<IdentityRoleClaim<string>>().ToTable("RolTalepleri");
 
 			// DersProgrami tablo adı
@@ -60,40 +58,7 @@ namespace Obs.Data
 				.IsUnique();
 			builder.Entity<SistemTarihi>().ToTable("SistemTarihleri");
 			builder.Entity<SinavTarihi>().ToTable("SinavTarihleri");
-			builder.Entity<Ogrenci>().ToTable("Ogrenciler");
-			builder.Entity<Ogretmen>().ToTable("Ogretmenler");
-			builder.Entity<SinifDonem>().ToTable("SinifDonemler");
 			
-			// Ogrenci için foreign key ve unique constraint
-			builder.Entity<Ogrenci>()
-				.HasOne(o => o.User)
-				.WithMany()
-				.HasForeignKey(o => o.UserId)
-				.OnDelete(DeleteBehavior.Cascade);
-			
-			builder.Entity<Ogrenci>()
-				.HasIndex(o => o.UserId)
-				.IsUnique();
-			
-			builder.Entity<Ogrenci>()
-				.HasIndex(o => o.OgrenciNo)
-				.IsUnique();
-			
-			// Ogretmen için foreign key ve unique constraint
-			builder.Entity<Ogretmen>()
-				.HasOne(o => o.User)
-				.WithMany()
-				.HasForeignKey(o => o.UserId)
-				.OnDelete(DeleteBehavior.Cascade);
-			
-			builder.Entity<Ogretmen>()
-				.HasIndex(o => o.UserId)
-				.IsUnique();
-			
-			// SinifDonem için unique constraint (Sinif + AkademikYil + Donem)
-			builder.Entity<SinifDonem>()
-				.HasIndex(s => new { s.Sinif, s.AkademikYil, s.Donem })
-				.IsUnique();
 			
 			// OgrenciDersKaydi için foreign key (StudentId -> Kullanicilar)
 			builder.Entity<OgrenciDersKaydi>()

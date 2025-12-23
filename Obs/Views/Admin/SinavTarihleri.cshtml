@@ -396,16 +396,7 @@
 					<strong>💡 Bilgi:</strong> Tüm derslerin sınav tarihlerini aşağıdaki tabloda düzenleyebilirsiniz. Değişikliklerinizi yaptıktan sonra <strong>"Tümünü Kaydet"</strong> butonuna tıklayarak tek seferde kaydedebilirsiniz.
 				</div>
 
-				<div class="info-box" style="background-color: #fff3cd; border-color: #ffc107; margin-bottom: 20px;">
-					<strong>⚠️ Seçmeli Ders Grupları İçin Düzeltme:</strong> Eğer seçmeli ders grupları için (ör: "Seçmeli Ders IV") sınav tarihi eklediyseniz ama grup altındaki diğer dersler için görünmüyorsa, aşağıdaki butona tıklayarak otomatik olarak düzeltebilirsiniz.
-					<br><br>
-					<form asp-action="SecmeliDersSinavTarihleriniDuzenle" method="post" style="display: inline;">
-						@Html.AntiForgeryToken()
-						<button type="submit" class="btn btn-warning" onclick="return confirm('Seçmeli ders grupları için mevcut sınav tarihlerini düzeltmek istediğinizden emin misiniz? Bu işlem, grup altındaki tüm dersler için aynı tarihleri ekleyecektir.');">
-							🔧 Seçmeli Ders Grupları İçin Sınav Tarihlerini Düzelt
-						</button>
-					</form>
-				</div>
+
 
 				<form asp-action="SinavTarihleriTopluKaydet" method="post" id="topluKayitForm">
 					@Html.AntiForgeryToken()

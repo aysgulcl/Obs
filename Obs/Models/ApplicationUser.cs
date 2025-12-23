@@ -34,6 +34,9 @@ namespace Obs.Models
         
         [Display(Name = "Soyad")]
         public string? Soyad { get; set; }
+
+        [Display(Name = "Akademik Durum")]
+        public string AkademikDurum { get; set; } = "Normal"; // Normal, SinifTekrari, Capraz
     }
 }
 

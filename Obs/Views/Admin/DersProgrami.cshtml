@@ -192,24 +192,7 @@
 		}
 
 		<div style="margin-bottom: 20px; text-align: center;">
-			<form asp-action="TemizleVeDuzenle4SinifGuzSecmeliler" method="post" style="display: inline; margin-right: 10px;">
-						@Html.AntiForgeryToken()
-				<button type="submit" class="btn btn-warning" onclick="return confirm('4. Sınıf Güz dönemi seçmeli derslerini temizlemek ve düzenlemek istediğinizden emin misiniz?\\n\\nBu işlem:\\n- Yanlış grup adlarına sahip dersleri silecek\\n- Doğru grup adlarını kullanacak (Seçmeli Ders V, Seçmeli Ders VI, Üniversite Seçmeli Ders III)\\n- Mevcut seçmeli derslerin grup ID\\'lerini ve DersAdi\\'lerini güncelleyecek\\n\\nDevam etmek istiyor musunuz?');">
-					🔧 4. Sınıf Güz Seçmeli Derslerini Temizle ve Düzenle
-						</button>
-					</form>
-			<form asp-action="TemizleVeDuzenle4SinifBaharSecmeliler" method="post" style="display: inline; margin-right: 10px;">
-						@Html.AntiForgeryToken()
-				<button type="submit" class="btn btn-warning" onclick="return confirm('4. Sınıf Bahar dönemi seçmeli derslerini temizlemek ve düzenlemek istediğinizden emin misiniz?\\n\\nBu işlem:\\n- Yanlış grup adlarına sahip dersleri silecek (Seçmeli Ders VIII, IX, X-XII)\\n- Doğru grup adlarını kullanacak (Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV)\\n- Mevcut seçmeli derslerin grup ID\\'lerini ve DersAdi\\'lerini güncelleyecek\\n\\nDevam etmek istiyor musunuz?');">
-					🔧 4. Sınıf Bahar Seçmeli Derslerini Temizle ve Düzenle
-						</button>
-					</form>
-			<form asp-action="Yanlis4SinifSecmelileriSil" method="post" style="display: inline;">
-						@Html.AntiForgeryToken()
-				<button type="submit" class="btn btn-danger" onclick="return confirm('⚠️ DİKKAT: 4. Sınıf yanlış seçmeli derslerini (Seçmeli Ders VIII, IX, X, XI, XII) VERİTABANINDAN SİLMEK istediğinizden emin misiniz?\\n\\nBu işlem:\\n- Seçmeli Ders VIII, IX, X, XI, XII derslerini VERİTABANINDAN SİLECEK\\n- Bu derslere ait sınav tarihlerini de silecek\\n- Öğrenci kaydı olan dersler silinmeyecek (güvenlik için)\\n\\nBu işlem GERİ ALINAMAZ!\\n\\nDevam etmek istiyor musunuz?');">
-					🗑️ 4. Sınıf Yanlış Seçmeli Derslerini SİL
-						</button>
-					</form>
+	
 				</div>
 		
 		<div class="page-header" style="text-align: center;">
@@ -333,12 +316,7 @@
 			<div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
 				<h5 class="mb-0">Haftalık Ders Programı Görünümü</h5>
 				<div style="display: flex; gap: 10px; flex-wrap: wrap;">
-					<form asp-action="BirinciSinifHaricDersProgramlariniSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️ UYARI: 1. sınıf hariç tüm sınıfların (2., 3., 4. sınıf) ders programlarını silmek istediğinizden emin misiniz?\n\nBu işlem:\n- 2., 3., 4. sınıfların tüm ders programlarını silecek\n- Bu derslere kayıtlı öğrenci kayıtlarını silecek\n- Bu derslere ait sınav tarihlerini silecek\n\nBu işlem geri alınamaz!');">
-						@Html.AntiForgeryToken()
-						<button type="submit" class="btn btn-warning btn-sm">
-							🗑️ 1. Sınıf Hariç Tüm Ders Programlarını Sil
-						</button>
-					</form>
+
 					<form asp-action="TumDersProgramlariniSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️⚠️ ÇOK CİDDİ UYARI: TÜM ders programlarını (1., 2., 3., 4. sınıf dahil) kalıcı olarak silmek istediğinizden emin misiniz?\n\nBu işlem:\n- TÜM sınıfların (1., 2., 3., 4. sınıf) tüm ders programlarını silecek\n- Bu derslere kayıtlı TÜM öğrenci kayıtlarını silecek\n- Bu derslere ait TÜM sınav tarihlerini silecek\n\nBu işlem GERİ ALINAMAZ ve KALICI olarak silinecektir!');">
 						@Html.AntiForgeryToken()
 						<button type="submit" class="btn btn-danger btn-sm">

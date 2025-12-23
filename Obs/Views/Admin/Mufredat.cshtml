@@ -204,8 +204,7 @@
 							<tbody>
 								@foreach (var ders in dersler)
 								{
-									var isSecmeli = ders.DersAdi.StartsWith("Seçmeli Ders");
-									var secenekler = isSecmeli && secmeliDersSecenekleri.ContainsKey(ders.DersAdi) 
+									var secenekler = secmeliDersSecenekleri.ContainsKey(ders.DersAdi) 
 										? secmeliDersSecenekleri[ders.DersAdi] 
 										: null;
 									

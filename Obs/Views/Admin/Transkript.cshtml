@@ -1,0 +1,413 @@
+@model Obs.Models.ApplicationUser
+@{
+    ViewData["Title"] = "Transkript Detayı";
+    Layout = null;
+}
+@using Obs.Models
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <style>
+        body {
+            background-color: #ffccf2;
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @@keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @@keyframes slideInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .admin-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-header {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            animation: slideInUp 0.6s ease-out;
+        }
+
+        .page-header h1 {
+            color: #333;
+            margin: 0;
+            font-size: 2rem;
+        }
+
+        .back-btn {
+            background-color: #ff66b2;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 5px;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            display: inline-block;
+            margin-bottom: 15px;
+        }
+
+        .back-btn:hover {
+            background-color: #ff3385;
+            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .card {
+            border: none;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            overflow: hidden;
+            animation: slideInUp 0.6s ease-out;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+        }
+
+        .card-header {
+            background: linear-gradient(135deg, #ff66b2 0%, #ff99cc 100%);
+            color: white;
+            padding: 20px;
+            border: none;
+            font-weight: bold;
+        }
+
+        .card-body {
+            background-color: #ffffff;
+            padding: 30px;
+        }
+
+        .info-table {
+            margin-bottom: 0;
+        }
+
+        .info-table td {
+            padding: 12px;
+            border: none;
+        }
+
+        .info-table td:first-child {
+            font-weight: 600;
+            width: 40%;
+            color: #666;
+        }
+
+        .table {
+            margin-bottom: 0;
+        }
+
+        .table thead th {
+            background-color: #f8f9fa;
+            color: #333;
+            font-weight: 600;
+            border-bottom: 2px solid #ff66b2;
+            padding: 15px;
+        }
+
+        .table tbody td {
+            padding: 15px;
+            vertical-align: middle;
+        }
+
+        .table tbody tr {
+            transition: background-color 0.2s ease;
+        }
+
+        .table tbody tr:hover {
+            background-color: #fff5f9;
+        }
+
+        .badge {
+            padding: 6px 12px;
+            border-radius: 5px;
+            font-size: 0.85rem;
+        }
+
+        .badge-success {
+            background-color: #28a745;
+            color: white;
+        }
+
+        .badge-primary {
+            background-color: #007bff;
+            color: white;
+        }
+
+        .text-success {
+            color: #28a745 !important;
+        }
+
+        .text-warning {
+            color: #ffc107 !important;
+        }
+
+        .text-danger {
+            color: #dc3545 !important;
+        }
+
+        .donem-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .agno-display {
+            font-size: 1.2rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="admin-container">
+        <div class="page-header">
+            <a asp-action="Mezunlar" class="back-btn">← Mezunlar Listesine Dön</a>
+            <h1>📄 Transkript Detayı</h1>
+        </div>
+
+        <!-- Öğrenci Bilgileri -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0">👤 Öğrenci Bilgileri</h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table info-table">
+                            <tbody>
+                                <tr>
+                                    <td>Ad Soyad:</td>
+                                    <td><strong>@(ViewBag.Ad ?? "Tanımlı Değil") @(ViewBag.Soyad ?? "")</strong></td>
+                                </tr>
+                                <tr>
+                                    <td>Öğrenci No:</td>
+                                    <td><strong>@(ViewBag.OgrenciNo ?? "Tanımlı Değil")</strong></td>
+                                </tr>
+                                <tr>
+                                    <td>Bölüm:</td>
+                                    <td>@(ViewBag.Bolum ?? "Bilgisayar Mühendisliği")</td>
+                                </tr>
+                                <tr>
+                                    <td>Email:</td>
+                                    <td>@Model.Email</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <table class="table info-table">
+                            <tbody>
+                                <tr>
+                                    <td>Sınıf:</td>
+                                    <td>@(ViewBag.Sinif ?? "Tanımlı Değil")</td>
+                                </tr>
+                                <tr>
+                                    <td>Başlangıç Yılı:</td>
+                                    <td>@(ViewBag.BaslangicYili ?? DateTime.Now.Year)</td>
+                                </tr>
+                                <tr>
+                                    <td>Genel AGNO:</td>
+                                    <td>
+                                        @if (ViewBag.AktifAGNO != null)
+                                        {
+                                            var aktifAGNO = (double)ViewBag.AktifAGNO;
+                                            var agnoColor = aktifAGNO >= 2.50 ? "text-success" : (aktifAGNO >= 2.00 ? "text-warning" : "text-danger");
+                                            <strong class="@agnoColor agno-display">@aktifAGNO.ToString("F2")</strong>
+                                        }
+                                        else
+                                        {
+                                            <strong>-</strong>
+                                        }
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>Durum:</td>
+                                    <td>
+                                        @if (Model.Mezun)
+                                        {
+                                            <span class="badge badge-success">MEZUN</span>
+                                            @if (Model.MezuniyetTarihi.HasValue)
+                                            {
+                                                <small class="text-muted ml-2">(@Model.MezuniyetTarihi.Value.ToString("dd.MM.yyyy"))</small>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-primary">AKTİF</span>
+                                        }
+                                    </td>
+                                    <tr>
+                                    <td>Akademik Durum:</td>
+                                    <td>
+                                        @if (Model.AkademikDurum == "Capraz")
+                                        {
+                                            <span class="badge" style="background-color: #9c27b0; color: white;">🔀 ÇAPRAZA KALDI</span>
+                                        }
+                                        else if (Model.AkademikDurum == "SinifTekrari")
+                                        {
+                                            <span class="badge badge-danger">⚠️ SINIF TEKRARI</span>
+                                        }
+                                        else if (Model.DönemTekrarıGerekiyor)
+                                        {
+                                             <span class="badge badge-warning">⚠️ DÖNEM TEKRARI</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-success">✓ NORMAL</span>
+                                        }
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (ViewBag.DonemGruplari != null)
+        {
+            var dersMap = ViewBag.DersMap as Dictionary<int, DersProgrami>;
+            var donemGruplariEnumerable = ViewBag.DonemGruplari as System.Collections.IEnumerable;
+            
+            @if (donemGruplariEnumerable != null && dersMap != null)
+            {
+                var hasItems = false;
+                foreach (var item in donemGruplariEnumerable)
+                {
+                    hasItems = true;
+                    break;
+                }
+                
+                @if (hasItems)
+                {
+                    @foreach (dynamic donemGrup in donemGruplariEnumerable)
+                    {
+                        try
+                        {
+                            var akademikYil = (int)donemGrup.Key.AkademikYil;
+                            var donem = (int)donemGrup.Key.Donem;
+                            var donemAdi = donem == 1 ? "Güz" : "Bahar";
+                            var donemKayitlari = ((System.Collections.IEnumerable)donemGrup).Cast<OgrenciDersKaydi>().ToList();
+                
+                            // Bu dönem için AGNO hesapla
+                            var donemAGNOLariDict = ViewBag.DonemAGNOLari as Dictionary<(int AkademikYil, int Donem), double>;
+                            var donemAGNO = donemAGNOLariDict != null && donemAGNOLariDict.ContainsKey((akademikYil, donem))
+                                ? donemAGNOLariDict[(akademikYil, donem)]
+                                : 0.0;
+                            var donemColorClass = donemAGNO >= 2.50 ? "text-success" : (donemAGNO >= 2.00 ? "text-warning" : "text-danger");
+                            
+                            <div class="card">
+                                <div class="card-header">
+                                    <div class="donem-header">
+                                        <h6 class="mb-0">@akademikYil - @donemAdi Dönemi</h6>
+                                        <div class="font-weight-bold">
+                                            AGNO: <span class="@donemColorClass agno-display">@donemAGNO.ToString("F2")</span>
+                                            @if (donemAGNO >= 2.00)
+                                            {
+                                                <span class="badge badge-success ml-2">BAŞARILI</span>
+                                            }
+                                            else if (donemAGNO > 0)
+                                            {
+                                                <span class="badge badge-danger ml-2">AKADEMİK YETERSİZLİK</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-hover">
+                                            <thead>
+                                                <tr>
+                                                    <th>Ders Adı</th>
+                                                    <th>Kredi</th>
+                                                    <th>Vize</th>
+                                                    <th>Final</th>
+                                                    <th>Ham</th>
+                                                    <th>Harf</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var kayit in donemKayitlari.OrderBy(k => dersMap != null && dersMap.ContainsKey(k.DersProgramiId) ? dersMap[k.DersProgramiId].DersAdi : ""))
+                                                {
+                                                    if (dersMap != null && dersMap.ContainsKey(kayit.DersProgramiId))
+                                                    {
+                                                        var ders = dersMap[kayit.DersProgramiId];
+                                                        var harfClass = kayit.HarfNotu == "FF" ? "text-danger font-weight-bold" : "font-weight-bold";
+                                                        
+                                                        <tr>
+                                                            <td>@ders.DersAdi</td>
+                                                            <td>@kayit.Kredi</td>
+                                                            <td>@(kayit.VizeNot?.ToString() ?? "-")</td>
+                                                            <td>@(kayit.FinalNot?.ToString() ?? "-")</td>
+                                                            <td>@(kayit.HamNot?.ToString() ?? "-")</td>
+                                                            <td class="@harfClass">@(kayit.HarfNotu ?? "-")</td>
+                                                        </tr>
+                                                    }
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        catch
+                        {
+                            // Hata durumunda bu dönemi atla
+                        }
+                    }
+                }
+                else
+                {
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="alert alert-info text-center">
+                                <h5>📭 Henüz transkript kaydı bulunmamaktadır.</h5>
+                                <p class="mb-0">Öğrencinin ders kayıtları burada görüntülenecektir.</p>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        }
+        else
+        {
+            <div class="card">
+                <div class="card-body">
+                    <div class="alert alert-info text-center">
+                        <h5>📭 Henüz transkript kaydı bulunmamaktadır.</h5>
+                        <p class="mb-0">Öğrencinin ders kayıtları burada görüntülenecektir.</p>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

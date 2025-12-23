@@ -127,7 +127,7 @@
 		{
 			var ogrenci = item.Ogrenci;
 			var agnoColor = item.Agno >= 2.50 ? "#28a745" : (item.Agno >= 2.00 ? "#fd7e14" : "#dc3545");
-			var usttenDersAlabilir = item.Agno >= 2.50;
+			var usttenDersAlabilir = item.UsttenDersAlabilir;
 
 			<div class="student-card">
 				<div class="student-header">
@@ -243,26 +243,129 @@
 										Üstten alabileceği derslerin tamamı.
 									</div>
 								} else {
+									var ffDersiVarMi = item.AlttanDersler != null && item.AlttanDersler.Any();
+									var agnoYetersiz = item.Agno < 2.50;
+									var sinifNumarasi = ogrenci.Sinif == "1. Sınıf" ? 1 : ogrenci.Sinif == "2. Sınıf" ? 2 : ogrenci.Sinif == "3. Sınıf" ? 3 : 4;
+									
 									<div class="alert alert-secondary p-2 mb-2" style="font-size: 0.85rem;">
-										Üst sınıfa ait dersler (AGNO yetersiz olduğu için alamaz).
+										Üst sınıfa ait dersler
+										@if (sinifNumarasi == 1) {
+											<span>(1. sınıf öğrencileri üstten ders alamaz).</span>
+										} else if (ffDersiVarMi) {
+											<span>(FF notu olan ders bulunduğu için alamaz).</span>
+										} else if (agnoYetersiz) {
+											<span>(AGNO yetersiz olduğu için alamaz - AGNO >= 2.50 gerekir).</span>
+										} else {
+											<span>(alamaz).</span>
+										}
 									</div>
 								}
 								
 								<div style="max-height: 300px; overflow-y: auto;">
 									<ul class="course-list">
-										@foreach (var ders in gruplanmisUsttenDersler)
-										{
-											// Ders adına göre kayıtlı olup olmadığını kontrol et
-											var isRegistered = item.KayitliDersler != null && 
-											                  item.KayitliDersler.Any(k => 
-											                      k.DersProgrami != null && 
-											                      k.DersProgrami.DersAdi == ders.DersAdi);
-											<li class="course-item" style="@(isRegistered ? "background-color: #e3f2fd;" : "")">
-												<span style="@(!usttenDersAlabilir ? "color: #999;" : "")">@ders.DersAdi (@ders.Kredi Kredi)</span>
-												@if (isRegistered) {
-													<span class="badge bg-primary">Aldı</span>
+										@{
+											// Üstten dersleri seçmeli ve zorunlu olarak ayır
+											var secmeliDersler = gruplanmisUsttenDersler.Where(d => d.IsSecmeli && d.SecmeliGrupId.HasValue).ToList();
+											var zorunluDersler = gruplanmisUsttenDersler.Where(d => !d.IsSecmeli || !d.SecmeliGrupId.HasValue).ToList();
+											
+											// Seçmeli dersleri SecmeliGrupId'ye göre grupla
+											var secmeliDersGruplari = secmeliDersler
+												.GroupBy(d => d.SecmeliGrupId.Value)
+												.ToList();
+											
+											// Üst sınıf bilgisini al (öğrencinin sınıfından bir üst)
+											var ogrenciSinifNumarasi = ogrenci.Sinif == "1. Sınıf" ? 1 : ogrenci.Sinif == "2. Sınıf" ? 2 : ogrenci.Sinif == "3. Sınıf" ? 3 : 4;
+											var ustSinifNumarasi = ogrenciSinifNumarasi + 1;
+											var ustSinif = ustSinifNumarasi == 2 ? "2. Sınıf" : ustSinifNumarasi == 3 ? "3. Sınıf" : "4. Sınıf";
+											
+											// Aktif dönem bilgisini al
+											var aktifDonem = ViewBag.AktifDonem == "Güz" ? 1 : 2;
+											
+											// Seçmeli ders gruplarını göster
+											@foreach (var grup in secmeliDersGruplari)
+											{
+												var grupId = grup.Key;
+												var grupDersleri = grup.ToList();
+												
+												// Grup adını belirle
+												string grupAdi = "";
+												if (ustSinifNumarasi == 3)
+												{
+													if (aktifDonem == 1)
+													{
+														// 3. sınıf Güz: I, II, III
+														if (grupId == 1) grupAdi = "Seçmeli Ders I";
+														else if (grupId == 2) grupAdi = "Seçmeli Ders II";
+														else if (grupId == 3) grupAdi = "Seçmeli Ders III";
+													}
+													else
+													{
+														// 3. sınıf Bahar: III, IV, Üniversite Seçmeli Ders II
+														if (grupId == 1) grupAdi = "Seçmeli Ders III";
+														else if (grupId == 2) grupAdi = "Seçmeli Ders IV";
+														else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders II";
+													}
 												}
-											</li>
+												else if (ustSinifNumarasi == 4)
+												{
+													if (aktifDonem == 1)
+													{
+														// 4. Sınıf Güz: Seçmeli Ders V, VI, Üniversite Seçmeli Ders III
+														if (grupId == 1) grupAdi = "Seçmeli Ders V";
+														else if (grupId == 2) grupAdi = "Seçmeli Ders VI";
+														else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders III";
+													}
+													else
+													{
+														// 4. Sınıf Bahar: Seçmeli Ders VII, Fakülte Teknik Seçmeli Ders, Üniversite Seçmeli Ders IV
+														if (grupId == 1) grupAdi = "Seçmeli Ders VII";
+														else if (grupId == 2) grupAdi = "Fakülte Teknik Seçmeli Ders";
+														else if (grupId == 3) grupAdi = "Üniversite Seçmeli Ders IV";
+													}
+												}
+												
+												if (string.IsNullOrEmpty(grupAdi))
+													continue; // Grup adı belirlenemediyse atla
+												
+												// Grup başlığını göster
+												<li class="course-item" style="background-color: #fff5fc; border-left: 3px solid #ff66b2; padding-left: 10px; font-weight: 600;">
+													<span style="color: #c2185b;">@grupAdi</span>
+												</li>
+												
+												// Grup altındaki dersleri göster
+												@foreach (var ders in grupDersleri)
+												{
+													// Grup adıyla aynı isimde olan dersleri atla (grup adı ders olarak gösterilmemeli)
+													if (ders.DersAdi.Equals(grupAdi, StringComparison.OrdinalIgnoreCase))
+														continue;
+													
+													var isRegistered = item.KayitliDersler != null && 
+													                  item.KayitliDersler.Any(k => 
+													                      k.DersProgrami != null && 
+													                      k.DersProgrami.DersAdi == ders.DersAdi);
+													<li class="course-item" style="@(isRegistered ? "background-color: #e3f2fd;" : "") padding-left: 30px; border-left: 2px solid #ffd6e7;">
+														<span style="@(!usttenDersAlabilir ? "color: #999;" : "")">• @ders.DersAdi (@ders.Kredi Kredi)</span>
+														@if (isRegistered) {
+															<span class="badge bg-primary">Aldı</span>
+														}
+													</li>
+												}
+											}
+											
+											// Zorunlu dersleri göster
+											@foreach (var ders in zorunluDersler)
+											{
+												var isRegistered = item.KayitliDersler != null && 
+												                  item.KayitliDersler.Any(k => 
+												                      k.DersProgrami != null && 
+												                      k.DersProgrami.DersAdi == ders.DersAdi);
+												<li class="course-item" style="@(isRegistered ? "background-color: #e3f2fd;" : "")">
+													<span style="@(!usttenDersAlabilir ? "color: #999;" : "")">@ders.DersAdi (@ders.Kredi Kredi)</span>
+													@if (isRegistered) {
+														<span class="badge bg-primary">Aldı</span>
+													}
+												</li>
+											}
 										}
 									</ul>
 								</div>

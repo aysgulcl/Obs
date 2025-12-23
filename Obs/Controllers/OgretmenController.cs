@@ -1092,9 +1092,8 @@ namespace Obs.Controllers
 
 			await _context.SaveChangesAsync();
 
-			// Harf notları girildikten sonra, etkilenen öğrencilerin AGNO'larını güncelle
-			var etkilenenOgrenciIds = kayitlar.Select(k => k.StudentId).Distinct().ToList();
-			await GuncelleOgrenciAGNOLariAsync(etkilenenOgrenciIds);
+			// Harf notları girildikten sonra, etkilenen öğrencilerin AGNO'ları veritabanı trigger'ı tarafından otomatik güncellenir.
+			// Manuel güncelleme çağrısına gerek kalmadı.
 
 			TempData["Success"] = "Bağıl değerlendirme tamamlandı ve harf notları güncellendi.";
 			return RedirectToAction(nameof(DersNotlari), new { id = dersProgramiId });
@@ -1549,107 +1548,6 @@ namespace Obs.Controllers
 
 			// Varsayılan: Güz dönemi
 			return 1;
-		}
-
-		// Öğrencilerin AGNO'larını güncelle
-		private async Task GuncelleOgrenciAGNOLariAsync(List<string> ogrenciIds)
-		{
-			foreach (var ogrenciId in ogrenciIds)
-			{
-				var ogrenci = await _userManager.FindByIdAsync(ogrenciId);
-				if (ogrenci != null)
-				{
-					var agno = CalculateAGNO(ogrenciId);
-					ogrenci.Ortalama = (decimal)agno;
-					await _userManager.UpdateAsync(ogrenci);
-				}
-			}
-		}
-
-		// AGNO (Ağırlıklı Genel Not Ortalaması) hesaplama
-		private double CalculateAGNO(string studentId)
-		{
-			// Tüm kayıtları getir (harf notu olanlar)
-			var tumKayitlar = _context.OgrenciDersKayitlari
-				.Where(k => k.StudentId == studentId && !string.IsNullOrEmpty(k.HarfNotu) && k.HarfNotu != "-" && k.HarfNotu != "M" && k.HarfNotu != "G")
-				.ToList();
-
-			if (!tumKayitlar.Any())
-			{
-				return 0.0;
-			}
-
-			// Ders programı bilgilerini getir
-			var dersProgramiIds = tumKayitlar.Select(k => k.DersProgramiId).Distinct().ToList();
-			var dersProgramlari = _context.DersProgramlari
-				.Where(d => dersProgramiIds.Contains(d.Id))
-				.ToList();
-
-			var dersMap = dersProgramlari.ToDictionary(d => d.Id, d => d);
-
-			// Aynı ders için tekrar alınanları bul - en son not geçerli
-			var dersAdiGruplari = tumKayitlar
-				.Where(k => dersMap.ContainsKey(k.DersProgramiId))
-				.GroupBy(k => dersMap[k.DersProgramiId].DersAdi)
-				.ToList();
-
-			var sonKayitlar = new List<OgrenciDersKaydi>();
-
-			foreach (var grup in dersAdiGruplari)
-			{
-				// En son alınan dersi bul (akademik yıl ve dönem en yüksek olan)
-				var enSonKayit = grup
-					.OrderByDescending(k => k.AkademikYil)
-					.ThenByDescending(k => k.Donem)
-					.ThenByDescending(k => k.KayitTarihi)
-					.First();
-
-				sonKayitlar.Add(enSonKayit);
-			}
-
-			// AGNO hesapla: (Kredi × Harf notu katsayısı) toplamı / Toplam Kredi
-			double toplamPuan = 0.0;
-			int toplamKredi = 0;
-
-			foreach (var kayit in sonKayitlar)
-			{
-				var harfNotuPuan = HarfNotuToPuan(kayit.HarfNotu);
-				if (harfNotuPuan.HasValue)
-				{
-					toplamPuan += harfNotuPuan.Value * kayit.Kredi;
-					toplamKredi += kayit.Kredi;
-				}
-			}
-
-			if (toplamKredi == 0)
-			{
-				return 0.0;
-			}
-
-			var agno = toplamPuan / toplamKredi;
-			return Math.Round(agno, 2, MidpointRounding.AwayFromZero);
-		}
-
-		// Harf notunu sayısal puana çevir
-		private static double? HarfNotuToPuan(string? harfNotu)
-		{
-			if (string.IsNullOrWhiteSpace(harfNotu))
-			{
-				return null;
-			}
-
-			return harfNotu.ToUpper() switch
-			{
-				"AA" => 4.0,
-				"BA" => 3.5,
-				"BB" => 3.0,
-				"CB" => 2.5,
-				"CC" => 2.0,
-				"DC" => 1.5,
-				"DD" => 1.0,
-				"FF" => 0.0,
-				_ => null
-			};
 		}
 	}
 }

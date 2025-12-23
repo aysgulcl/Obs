@@ -586,14 +586,9 @@
 				<a class="btn btn-primary" asp-action="Kullanicilar" asp-controller="Admin">Yönet</a>
 			</div>
 			<div class="feature-card">
-				<h5>Öğretmen Paneli</h5>
-				<p>Öğretmen ekranlarına hızlı erişim.</p>
-				<a class="btn btn-outline-secondary" asp-controller="Ogretmen" asp-action="Index">Git</a>
-			</div>
-			<div class="feature-card">
-				<h5>Öğrenci Paneli</h5>
-				<p>Öğrenci ekranlarına hızlı erişim.</p>
-				<a class="btn btn-outline-secondary" asp-controller="Ogrenci" asp-action="Index">Git</a>
+				<h5>🎓 Mezunlar ve Transkript</h5>
+				<p>Mezun olan öğrencileri görüntüleyin ve detaylı transkriptlerini inceleyin.</p>
+				<a class="btn btn-success" asp-action="Mezunlar" asp-controller="Admin">Görüntüle</a>
 			</div>
 			<div class="feature-card">
 				<h5>📅 Ders Kayıt Zamanı Yönetimi</h5>
@@ -656,82 +651,94 @@
 										
 										@if (secmeliDersDetaylari != null && secmeliDersDetaylari.Any())
 										{
-											// Seçmeli ders grubu için her ders seçeneğini ayrı satır olarak göster
-											var rowIndex = 0;
-											@foreach (var dersDetay in secmeliDersDetaylari)
-											{
-												var dersDetayDolulukOrani = (double)dersDetay.DoluOran;
-												var dersDetayDolulukRenk = dersDetayDolulukOrani >= 100 ? "#ff3366" : (dersDetayDolulukOrani >= 80 ? "#ffcc00" : "#66ff99");
-												var dersDetayDolulukYuzde = Math.Round(dersDetayDolulukOrani, 1);
-												
-												<tr style="@(rowIndex == 0 ? "" : "background-color: #fff5fc;")">
-													@if (rowIndex == 0)
-													{
-														<td rowspan="@secmeliDersDetaylari.Count()"><span class="badge bg-secondary">@ders.Sinif</span></td>
-														<td rowspan="@secmeliDersDetaylari.Count()">
-															<div style="background-color: #fff5fc; padding: 10px; border-radius: 6px; border: 2px solid #ff66b2;">
-																<strong style="color: #c2185b;">@ders.DersAdi</strong>
-																<small style="color: #666; display: block; margin-top: 4px; margin-bottom: 6px; font-style: italic;">
-																	(Birinden biri seçilmek zorunda)
-																</small>
-															</div>
-														</td>
-														<td rowspan="@secmeliDersDetaylari.Count()">@donem.Donem</td>
-														<td rowspan="@secmeliDersDetaylari.Count()">
-															<span class="badge bg-success">Seçmeli</span>
-														</td>
-														<td rowspan="@secmeliDersDetaylari.Count()">@donem.Kredi</td>
-													}
-													<td style="text-align: center;">
-														<div style="margin-bottom: 4px;">
-															<strong style="color: #c2185b; font-size: 0.9rem;">@dersDetay.DersAdi</strong>
-														</div>
-														<span class="badge" style="background-color: #66b3ff; color: white; font-size: 1rem; padding: 6px 12px;">
-															@dersDetay.OgrenciSayisi
-														</span>
-													</td>
-													<td style="text-align: center;">
-														@if (dersDetay.DersProgramiId > 0)
-														{
-															<form asp-action="KontenjanGuncelle" method="post" style="display: inline;" onsubmit="return confirm('Kontenjanı güncellemek istediğinizden emin misiniz?');">
-																@Html.AntiForgeryToken()
-																<input type="hidden" name="dersProgramiId" value="@dersDetay.DersProgramiId" />
-																<input type="number" name="kontenjan" value="@(dersDetay.Kontenjan > 0 ? dersDetay.Kontenjan : 30)" min="1" max="200" 
-																	   class="form-control form-control-sm d-inline-block" style="width: 80px; display: inline;" 
-																	   placeholder="Kontenjan" 
-																	   onchange="this.form.submit();" />
-																@if (dersDetay.Kontenjan == 0)
+											// Seçmeli ders grubu için tek satır göster, alt dersler grup başlığı altında listelenir
+											// Grup toplam öğrenci sayısı ve doluluk oranı controller'dan geliyor
+											var grupToplamOgrenci = donem.OgrenciSayisi; // Controller'dan gelen grup toplam öğrenci sayısı (benzersiz)
+											var grupToplamKontenjan = secmeliDersDetaylari.Sum(d => (int)d.Kontenjan);
+											var grupToplamDoluOran = grupToplamKontenjan > 0 ? (double)grupToplamOgrenci / grupToplamKontenjan * 100 : 0;
+											var grupDoluOranRenk = grupToplamDoluOran >= 100 ? "#ff3366" : (grupToplamDoluOran >= 80 ? "#ffcc00" : "#66ff99");
+											var grupDoluOranYuzde = Math.Round(grupToplamDoluOran, 1);
+											
+											<tr>
+												<td><span class="badge bg-secondary">@ders.Sinif</span></td>
+												<td>
+													<div style="background-color: #fff5fc; padding: 10px; border-radius: 6px; border: 2px solid #ff66b2;">
+														<strong style="color: #c2185b;">@ders.DersAdi</strong>
+														<small style="color: #666; display: block; margin-top: 4px; margin-bottom: 6px; font-style: italic;">
+															(Birinden biri seçilmek zorunda)
+														</small>
+														<div style="margin-top: 8px; padding-left: 15px; border-left: 3px solid #ff66b2;">
+															<small style="color: #666; font-weight: 600; display: block; margin-bottom: 5px;">📚 Bu gruba ait dersler:</small>
+															<ul style="margin: 0; padding-left: 20px; list-style-type: none;">
+																@foreach (var dersDetay in secmeliDersDetaylari)
 																{
-																	<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">(Henüz belirlenmedi)</small>
+																	var dersDetayDolulukOrani = (double)dersDetay.DoluOran;
+																	var dersDetayDolulukRenk = dersDetayDolulukOrani >= 100 ? "#ff3366" : (dersDetayDolulukOrani >= 80 ? "#ffcc00" : "#66ff99");
+																	var dersDetayDolulukYuzde = Math.Round(dersDetayDolulukOrani, 1);
+																	<li style="margin-bottom: 5px; padding: 5px; background-color: #fafafa; border-radius: 3px;">
+																		<small style="color: #666;">
+																			• <strong style="color: #333;">@dersDetay.DersAdi</strong>
+																		</small>
+																		<div style="margin-left: 20px; margin-top: 3px;">
+																			<small style="color: #888; display: inline-block; margin-right: 10px;">
+																				Öğrenci: <span style="color: #66b3ff; font-weight: 600;">@dersDetay.OgrenciSayisi</span>
+																			</small>
+																			<small style="color: #888; display: inline-block; margin-right: 10px;">
+																				Kontenjan: 
+																				@if (dersDetay.DersProgramiId > 0)
+																				{
+																					<form asp-action="KontenjanGuncelle" method="post" style="display: inline;" onsubmit="return confirm('Kontenjanı güncellemek istediğinizden emin misiniz?');">
+																						@Html.AntiForgeryToken()
+																						<input type="hidden" name="dersProgramiId" value="@dersDetay.DersProgramiId" />
+																						<input type="number" name="kontenjan" value="@(dersDetay.Kontenjan > 0 ? dersDetay.Kontenjan : 30)" min="1" max="200" 
+																							   class="form-control form-control-sm d-inline-block" style="width: 60px; display: inline; padding: 2px 5px; font-size: 0.75rem;" 
+																							   placeholder="Kontenjan" 
+																							   onchange="this.form.submit();" />
+																					</form>
+																				}
+																				else
+																				{
+																					<span style="color: #666;">@(dersDetay.Kontenjan > 0 ? dersDetay.Kontenjan.ToString() : "Belirlenmedi")</span>
+																				}
+																			</small>
+																			<small style="color: #888;">
+																				Doluluk: <span style="color: @dersDetayDolulukRenk; font-weight: 600;">%@dersDetayDolulukYuzde</span>
+																			</small>
+																		</div>
+																	</li>
 																}
-															</form>
-														}
-														else
-														{
-															@if (dersDetay.Kontenjan == 0)
-															{
-																<span class="badge bg-warning" style="color: #333;">Belirlenmedi</span>
-																<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
-																	(Ders veritabanında yok)
-																</small>
-															}
-															else
-															{
-																<span>@dersDetay.Kontenjan</span>
-																<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
-																	(Ders veritabanında yok - güncellenemez)
-																</small>
-															}
-														}
-													</td>
-													<td style="text-align: center;">
-														<span class="badge" style="background-color: @dersDetayDolulukRenk; color: @(dersDetayDolulukOrani >= 80 ? "white" : "#333");">
-															%@dersDetayDolulukYuzde
-														</span>
-													</td>
-												</tr>
-												rowIndex++;
-											}
+															</ul>
+														</div>
+													</div>
+												</td>
+												<td>@donem.Donem</td>
+												<td>
+													<span class="badge bg-success">Seçmeli</span>
+												</td>
+												<td>@donem.Kredi</td>
+												<td style="text-align: center;">
+													<span class="badge" style="background-color: #66b3ff; color: white; font-size: 1rem; padding: 6px 12px;">
+														@grupToplamOgrenci
+													</span>
+													<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+														(Grup toplamı)
+													</small>
+												</td>
+												<td style="text-align: center;">
+													<span class="badge bg-secondary">Grup</span>
+													<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+														(Alt derslere bakın)
+													</small>
+												</td>
+												<td style="text-align: center;">
+													<span class="badge" style="background-color: @grupDoluOranRenk; color: @(grupToplamDoluOran >= 80 ? "white" : "#333");">
+														%@grupDoluOranYuzde
+													</span>
+													<small class="text-muted d-block" style="font-size: 0.75rem; margin-top: 2px;">
+														(Grup ortalaması)
+													</small>
+												</td>
+											</tr>
 										}
 										else
 										{

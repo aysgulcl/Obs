@@ -176,45 +176,11 @@
 
 		<!-- Öğrenci Yönetimi -->
 		<div class="card">
-			<div class="card-header">
-				<h5 class="mb-0">📚 Öğrenci Yönetimi</h5>
+				<div class="d-flex justify-content-between align-items-center">
+					<h5 class="mb-0">📚 Öğrenci Yönetimi</h5>
+				</div>
 			</div>
 			<div class="card-body">
-				@if (ViewBag.Ogrenciler != null && ((List<ApplicationUser>)ViewBag.Ogrenciler).Count > 0)
-				{
-					<div class="mb-3" style="text-align: right;">
-						<form asp-action="VeritabanindanTumEskiOgrencileriTemizle" method="post" style="display: inline; margin-right: 10px;" onsubmit="return confirm('⚠️ UYARI: Veritabanından TÜM eski öğrencileri (ogrenci*@@obs.local) TAMAMEN silmek istediğinizden emin misiniz?\n\nBu işlem:\n- Tüm ogrenci*@@obs.local formatındaki öğrencileri bulur\n- Identity tablolarından (claims, roles, logins, tokens) TAMAMEN siler\n- Ders kayıtlarını ve AGNO kayıtlarını siler\n- Kullanicilar tablosundan TAMAMEN siler\n\nBu işlem geri alınamaz!');">
-							@Html.AntiForgeryToken()
-							<button type="submit" class="btn btn-danger" style="background-color: #ff0000;">
-								🗑️ Veritabanından TÜM Eski Öğrencileri Temizle
-							</button>
-						</form>
-						<form asp-action="TumOgrencilerAGNOGuncelle" method="post" style="display: inline; margin-right: 10px;" onsubmit="return confirm('Tüm öğrencilerin AGNO\'larını güncellemek istediğinizden emin misiniz?\n\nBu işlem tüm öğrencilerin ders kayıtlarından AGNO\'larını hesaplayıp güncelleyecektir.');">
-							@Html.AntiForgeryToken()
-							<button type="submit" class="btn btn-success">
-								🔄 Tüm Öğrenciler AGNO Güncelle
-							</button>
-						</form>
-						<form asp-action="TumOgrencileriBirinciSinifYapVeAGNOTemizle" method="post" style="display: inline; margin-right: 10px;" onsubmit="return confirm('⚠️ UYARI: Tüm öğrencileri 1. sınıf yapmak ve AGNO\'larını temizlemek istediğinizden emin misiniz?\n\nBu işlem:\n- Tüm öğrencileri 1. sınıf yapacak\n- Tüm AGNO kayıtlarını silecek\n- Dönem AGNO tablosunu temizleyecek\n\nBu işlem geri alınamaz!');">
-							@Html.AntiForgeryToken()
-							<button type="submit" class="btn btn-danger" style="background-color: #ff9900;">
-								🔄 Tüm Öğrencileri 1. Sınıf Yap ve AGNO Temizle
-							</button>
-						</form>
-						<form asp-action="SeedOgrencileriSil" method="post" style="display: inline; margin-right: 10px;" onsubmit="return confirm('⚠️ UYARI: SeedData\'da oluşturulan öğrencileri (ogrenci@obs.local ve ogrenci01-40@obs.local) silmek istediğinizden emin misiniz?\n\nBu işlem geri alınamaz ve tüm öğrenci verileri (ders kayıtları, notlar, AGNO kayıtları) kalıcı olarak silinecektir.');">
-							@Html.AntiForgeryToken()
-							<button type="submit" class="btn btn-danger">
-								🗑️ SeedData Öğrencilerini Sil
-							</button>
-						</form>
-						<form asp-action="TumOgrencileriSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️ UYARI: Tüm öğrencileri silmek istediğinizden emin misiniz?\n\nBu işlem geri alınamaz ve tüm öğrenci verileri (ders kayıtları, notlar, AGNO kayıtları) kalıcı olarak silinecektir.');">
-							@Html.AntiForgeryToken()
-							<button type="submit" class="btn btn-danger">
-								🗑️ Tüm Öğrencileri Sil
-							</button>
-						</form>
-					</div>
-				}
 				@if (ViewBag.Ogrenciler != null && ((List<ApplicationUser>)ViewBag.Ogrenciler).Count > 0)
 				{
 					<div class="table-responsive">
@@ -222,11 +188,14 @@
 							<thead>
 								<tr>
 									<th>E-posta</th>
+									<th>Ad</th>
+									<th>Soyad</th>
 									<th>Rol</th>
 									<th>Bölüm</th>
 									<th>Sınıf</th>
-									<th>Genel AGNO</th>
-									<th>Dönem AGNO'ları</th>
+									<th>
+										Genel AGNO
+									</th>
 									<th>Dönem Tekrarı</th>
 									<th>İşlemler</th>
 								</tr>
@@ -244,6 +213,8 @@
 									
 									<tr>
 										<td><strong>@ogrenci.Email</strong></td>
+										<td>@(ogrenci.Ad ?? "-")</td>
+										<td>@(ogrenci.Soyad ?? "-")</td>
 										<td>
 											<form asp-action="RolDegistir" method="post" style="display: inline;" onsubmit="return confirm('Rolü değiştirmek istediğinizden emin misiniz?');">
 												@Html.AntiForgeryToken()
@@ -303,44 +274,7 @@
 										<td>
 											<span style="font-weight: bold; color: @agnoColor; font-size: 1.1rem;">@genelAGNO.ToString("F2")</span>
 										</td>
-										<td>
-											@if (donemAGNOLari != null && donemAGNOLari.Any())
-											{
-												var sonIkiDonem = donemAGNOLari.OrderByDescending(d => d.Key.Item1).ThenByDescending(d => d.Key.Item2).Take(2).ToList();
-												var ogrenciDonemTekrarDurumlariDict = ViewBag.OgrenciDonemTekrarDurumlari as Dictionary<string, bool> ?? new Dictionary<string, bool>();
-												var ogrenciDonemTekrarGerekli = ogrenciDonemTekrarDurumlariDict.ContainsKey(ogrenci.Id) ? ogrenciDonemTekrarDurumlariDict[ogrenci.Id] : ogrenci.DönemTekrarıGerekiyor;
-												
-												<div style="font-size: 0.85rem;">
-													@foreach (var donem in donemAGNOLari.OrderByDescending(d => d.Key.Item1).ThenByDescending(d => d.Key.Item2))
-													{
-														var donemAGNO = donem.Value;
-														var donemColor = donemAGNO >= 2.50 ? "#66ff99" : (donemAGNO >= 2.00 ? "#ffcc99" : "#ff6666");
-														var donemAdi = donem.Key.Item2 == 1 ? "Güz" : "Bahar";
-														var isSonIkiDonem = sonIkiDonem.Any(d => d.Key.Item1 == donem.Key.Item1 && d.Key.Item2 == donem.Key.Item2);
-														var uyariIkon = (donemAGNO < 2.00 && isSonIkiDonem) ? "⚠️ " : "";
-														
-														<div style="margin-bottom: 3px;">
-															<strong>@donem.Key.Item1-@donemAdi:</strong> 
-															<span style="color: @donemColor; font-weight: bold;">@uyariIkon@donemAGNO.ToString("F2")</span>
-															@if (donemAGNO < 2.00 && isSonIkiDonem)
-															{
-																<span style="color: #ff6666; font-size: 0.75rem;" title="Bu dönem AGNO'su 2.00'nin altında">⚠️</span>
-															}
-														</div>
-													}
-													@if (ogrenciDonemTekrarGerekli && sonIkiDonem.Count == 2)
-													{
-														<div style="margin-top: 5px; padding: 5px; background-color: #ffe6e6; border-left: 3px solid #ff6666; border-radius: 3px; font-size: 0.8rem; color: #cc0000;">
-															<strong>⚠️ Uyarı:</strong> Son iki dönem AGNO &lt; 2.00
-														</div>
-													}
-												</div>
-											}
-											else
-											{
-												<span class="text-muted">Henüz not yok</span>
-											}
-										</td>
+
 										<td>
 											@{
 												var donemTekrarDurumlariView = ViewBag.OgrenciDonemTekrarDurumlari as Dictionary<string, bool> ?? new Dictionary<string, bool>();
@@ -352,6 +286,17 @@
 												var sinifTekrariYapiyor = sinifTekrariBilgisiView.SinifTekrariYapiyor;
 												var sinifTekrariYili = sinifTekrariBilgisiView.SinifTekrariYili;
 												var oncekiSinifView = sinifTekrariBilgisiView.OncekiSinif;
+												
+												var caprazDurumlariView = ViewBag.OgrenciCaprazDurumu as Dictionary<string, bool> ?? new Dictionary<string, bool>();
+												var caprazKaldi = caprazDurumlariView.ContainsKey(ogrenci.Id) ? caprazDurumlariView[ogrenci.Id] : false;
+											}
+											@if (caprazKaldi)
+											{
+												<div style="margin-bottom: 5px;">
+													<span class="badge" style="background-color: #9c27b0; color: white; font-size: 0.9rem; padding: 6px 12px;">
+														🔀 Çapraza Kaldı
+													</span>
+												</div>
 											}
 											@if (sinifTekrariYapiyor)
 											{
@@ -441,6 +386,8 @@
 							<thead>
 								<tr>
 									<th>E-posta</th>
+									<th>Ad</th>
+									<th>Soyad</th>
 									<th>Rol</th>
 									<th>Dersler</th>
 									<th>Yeni Ders Ekle</th>
@@ -458,6 +405,8 @@
 
 									<tr>
 										<td><strong>@ogretmen.Email</strong></td>
+										<td>@(ogretmen.Ad ?? "-")</td>
+										<td>@(ogretmen.Soyad ?? "-")</td>
 										<td>
 											<form asp-action="RolDegistir" method="post" style="display: inline;" onsubmit="return confirm('Rolü değiştirmek istediğinizden emin misiniz?');">
 												@Html.AntiForgeryToken()
@@ -551,15 +500,61 @@
 													<select name="dersAdi" class="form-select form-select-sm ders-select-@ogretmen.Id" style="width: 250px;" required>
 														<option value="">Ders seçiniz...</option>
 														@{
-															var aktifDonemDersleri = ViewBag.AktifDonemDersleri as Dictionary<string, List<string>> ?? new Dictionary<string, List<string>>();
+															var aktifDonemDersleri = ViewBag.AktifDonemDersleri as Dictionary<string, List<object>> ?? new Dictionary<string, List<object>>();
+															var atanmisDersler = ViewBag.AtanmisDersler as HashSet<string> ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+															
 															foreach (var sinif in new[] { "1. Sınıf", "2. Sınıf", "3. Sınıf", "4. Sınıf" })
 															{
 																if (aktifDonemDersleri.ContainsKey(sinif) && aktifDonemDersleri[sinif].Any())
 																{
 																	<optgroup label="@sinif">
-																		@foreach (var ders in aktifDonemDersleri[sinif])
+																		@foreach (var dersItem in aktifDonemDersleri[sinif])
 																		{
-																			<option value="@ders">@ders</option>
+																			try
+																			{
+																				var castedItem = (dynamic)dersItem;
+																				bool isSecmeli = false;
+																				try { isSecmeli = castedItem.IsSecmeli; } catch { }
+
+																				if (isSecmeli && !string.IsNullOrEmpty(castedItem.GrupAdi))
+																				{
+																					// Seçmeli ders grubu - grup başlığı (disabled) ve alt dersler
+																					<option disabled style="font-weight: bold; color: #c2185b; background-color: #fff5fc;">━━ @castedItem.GrupAdi</option>
+																					foreach (var altDers in (List<string>)castedItem.AltDersler)
+																					{
+																						var isAtanmis = atanmisDersler.Contains(altDers);
+																						if (isAtanmis)
+																						{
+																							<option value="@altDers" disabled style="padding-left: 20px; color: #999; background-color: #eee;">  • @altDers (Dolu)</option>
+																						}
+																						else
+																						{
+																							<option value="@altDers" style="padding-left: 20px;">  • @altDers</option>
+																						}
+																					}
+																				}
+																				else
+																				{
+																					// Zorunlu ders veya tekil ders
+																					var dersAdi = castedItem.DersAdi?.ToString() ?? "";
+																					if (!string.IsNullOrEmpty(dersAdi))
+																					{
+																						var isAtanmis = atanmisDersler.Contains(dersAdi);
+																						if (isAtanmis)
+																						{
+																							<option value="@dersAdi" disabled style="color: #999; background-color: #eee;">@dersAdi (Dolu)</option>
+																						}
+																						else
+																						{
+																							<option value="@dersAdi">@dersAdi</option>
+																						}
+																					}
+																				}
+																			}
+																			catch
+																			{
+																				// Hata durumunda güvenli geçiş
+																			}
 																		}
 																	</optgroup>
 																}
@@ -571,7 +566,14 @@
 											</form>
 										</td>
 										<td>
-											<span class="badge" style="background-color: #ff99cc;">Aktif</span>
+											<span class="badge" style="background-color: #ff99cc; margin-right: 5px;">Aktif</span>
+											<form asp-action="OgretmenSil" method="post" style="display: inline;" onsubmit="return confirm('⚠️ UYARI: Öğretmen @ogretmen.Email\'i veritabanından TAMAMEN silmek istediğinizden emin misiniz?\n\nBu işlem geri alınamaz ve şunları içerir:\n- Öğretmen kullanıcı hesabı\n- Bu öğretmenin verdiği TÜM DERSLER (DersProgrami)\n- Bu derslere yapılan TÜM ÖĞRENCİ KAYITLARI (OgrenciDersKayitlari)\n- Bu derslerin sınav tarihleri\n\nBu işlem çok büyük veri kaybına neden olabilir. Devam etmek istiyor musunuz?');">
+												@Html.AntiForgeryToken()
+												<input type="hidden" name="userId" value="@ogretmen.Id" />
+												<button type="submit" class="btn btn-danger" style="font-size: 0.75rem; padding: 3px 8px;" title="Öğretmeni ve derslerini sil">
+													🗑️ Sil
+												</button>
+											</form>
 										</td>
 									</tr>
 								}

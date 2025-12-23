@@ -24,10 +24,12 @@
     <EmbeddedResource Include="Scripts\SP_HesaplaOgrenciAGNO.sql" />
     <EmbeddedResource Include="Scripts\SP_GetAktifDonemOgrencileri.sql" />
     <EmbeddedResource Include="Scripts\SP_GetDersOgrenciListesi.sql" />
+    <EmbeddedResource Include="Scripts\SP_CheckAndSetMezuniyet.sql" />
     <EmbeddedResource Include="Scripts\TRG_UpdateOgrenciOrtalama.sql" />
     <EmbeddedResource Include="Scripts\TRG_UpdateOgrenciDonemAGNO.sql" />
-    <EmbeddedResource Include="Scripts\TRG_AuditOgrenciDersKayitlari.sql" />
-    <EmbeddedResource Include="Scripts\TRG_DatabaseAudit.sql" />
+    <EmbeddedResource Include="Scripts\TRG_UpdateAkademikDurum.sql" />
+    <EmbeddedResource Include="Scripts\TRG_UpdateDersKayitIstatistikleri.sql" />
+    <EmbeddedResource Include="Scripts\TRG_AutoCheckMezuniyet.sql" />
     <EmbeddedResource Include="Scripts\VW_OgrenciDersDetaylari.sql" />
     <EmbeddedResource Include="Scripts\FN_GetHarfNotuKatsayisi.sql" />
     <EmbeddedResource Include="Scripts\FN_GetOgrenciToplamKredi.sql" />
